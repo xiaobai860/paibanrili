@@ -502,9 +502,10 @@ fun ScheduleDetailScreen(
     // ── 班次选择底部弹窗 ──────────────────────────────────────────────
     if (showShiftPicker) {
         ShiftPickerSheet(
-            shifts   = selectableShifts,
-            onSelect = { id -> vm.setShift(id); showShiftPicker = false },
-            onDismiss = { AppLog.d(LogTags.SCHEDULE_DETAIL_SCREEN, "detail: shift sheet dismiss"); showShiftPicker = false }
+            shifts     = selectableShifts,
+            selectedId = selectedShift?.id,
+            onSelect   = { id -> vm.setShift(id); showShiftPicker = false },
+            onDismiss  = { AppLog.d(LogTags.SCHEDULE_DETAIL_SCREEN, "detail: shift sheet dismiss"); showShiftPicker = false }
         )
     }
 
@@ -889,6 +890,7 @@ private fun StatusPickerSheet(
 @Composable
 private fun ShiftPickerSheet(
     shifts: List<Shift>,
+    selectedId: String?,
     onSelect: (String?) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -905,6 +907,7 @@ private fun ShiftPickerSheet(
             }
             items(shifts, key = { it.id }) { shift ->
                 val c = safeColor(shift.color)
+                val selected = shift.id == selectedId
                 Row(
                     Modifier.fillMaxWidth()
                         .clickable { onSelect(shift.id) }
@@ -930,6 +933,11 @@ private fun ShiftPickerSheet(
                             Text("${shift.startTime} – ${shift.endTime}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    // 与附加状态选择器一致：行末打勾表示当前选中项
+                    if (selected) {
+                        Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.common_selected),
+                            tint = MaterialTheme.colorScheme.primary)
                     }
                 }
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
