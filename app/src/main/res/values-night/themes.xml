@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    夜间模式（跟随系统）：Activity 桥接主题，纯 Compose 应用只需 NoActionBar。
+    所有界面颜色/排版由 Compose MaterialTheme 控制；窗口背景随系统深浅（Theme.Material 的
+    windowBackground = background_dark），避免深色模式下启动闪白。
+    2026-11-11 起改用系统主题并移除 androidx.appcompat 依赖（源码零引用，Activity 均为 ComponentActivity）。
+-->
+<resources>
+    <style name="Theme.ScheduleCalendar" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
