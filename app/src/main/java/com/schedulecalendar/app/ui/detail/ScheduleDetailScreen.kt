@@ -10,6 +10,8 @@ import androidx.core.graphics.toColorInt
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -823,24 +825,34 @@ private fun StatusPickerSheet(
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(bottom = 32.dp)) {
-            Text(stringResource(R.string.detail_pick_status), style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
-            HorizontalDivider()
+        // 官方范式：ModalBottomSheet 的内容用 LazyColumn。
+        // Column 不会传播滚动增量（滚不动的根因），LazyColumn 参与嵌套滚动，
+        // 滚到顶/底时把剩余手势交回 sheet 自身（展开 / 收起）。
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = 32.dp)
+        ) {
+            item {
+                Text(stringResource(R.string.detail_pick_status), style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+                HorizontalDivider()
+            }
             // 取消附加状态（当前已选状态时显示）
             if (selectedId != null) {
-                Row(
-                    Modifier.fillMaxWidth()
-                        .clickable { onSelect(null) }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(stringResource(R.string.detail_no_status_option), style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.error)
+                item {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable { onSelect(null) }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(stringResource(R.string.detail_no_status_option), style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.error)
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 }
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             }
-            statuses.forEach { st ->
+            items(statuses, key = { it.id }) { st ->
                 val selected = st.id == selectedId
                 Row(
                     Modifier.fillMaxWidth()
@@ -881,11 +893,17 @@ private fun ShiftPickerSheet(
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(bottom = 32.dp)) {
-            Text(stringResource(R.string.detail_shift_picker_title), style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
-            HorizontalDivider()
-            shifts.forEach { shift ->
+        // 同上：LazyColumn 才能滚动到底部条目
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = 32.dp)
+        ) {
+            item {
+                Text(stringResource(R.string.detail_shift_picker_title), style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+                HorizontalDivider()
+            }
+            items(shifts, key = { it.id }) { shift ->
                 val c = safeColor(shift.color)
                 Row(
                     Modifier.fillMaxWidth()
