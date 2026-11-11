@@ -111,9 +111,13 @@ fun ScheduleDetailScreen(
     // 休息/调休班次选择了任意附加状态（不论是否带时间段）时显示计薪方式
     val hasAppliedStatus = isRestOrSwap && record.appliedStatus != null
 
-    val visibleStatuses = if (isRestOrSwap) {
-        state.shiftStatuses.filter { s -> s.id != BUILTIN_STATUS_SWAP && s.id != BUILTIN_STATUS_LEAVE }
-    } else state.shiftStatuses
+    // 下拉选择侧只列「未归档」项（README 规范）；计算侧与「已选名称」仍用
+    // state.shifts / state.shiftStatuses 含归档全量，编辑引用归档项的历史日期时工时与名称都不丢。
+    val selectableShifts = state.shifts.filter { it.archivedAt == null }
+    val visibleStatuses = state.shiftStatuses.filter { s ->
+        s.archivedAt == null &&
+        !(isRestOrSwap && (s.id == BUILTIN_STATUS_SWAP || s.id == BUILTIN_STATUS_LEAVE))
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -297,7 +301,8 @@ fun ScheduleDetailScreen(
             // ── 附加状态（与班次一致：单行选择器） ──────────────────────
             if (visibleStatuses.isNotEmpty() && selectedShift != null) {
                 val appliedSt = record.appliedStatus
-                val appliedStatus = appliedSt?.let { st -> visibleStatuses.find { it.id == st.statusId } }
+                // 已选状态可能是已归档项 → 从含归档全量里查名称，不能用下拉的仅有效集合
+                val appliedStatus = appliedSt?.let { st -> state.shiftStatuses.find { it.id == st.statusId } }
                 // 「计为加班」开关固定在标题行最右侧，需同时满足三个条件才显示：
                 // 1. 已选附加状态；
                 // 2. 该状态不是内置请假/调休 —— 它们本身没有加班语义；
@@ -495,7 +500,7 @@ fun ScheduleDetailScreen(
     // ── 班次选择底部弹窗 ──────────────────────────────────────────────
     if (showShiftPicker) {
         ShiftPickerSheet(
-            shifts   = state.shifts,
+            shifts   = selectableShifts,
             onSelect = { id -> vm.setShift(id); showShiftPicker = false },
             onDismiss = { AppLog.d(LogTags.SCHEDULE_DETAIL_SCREEN, "detail: shift sheet dismiss"); showShiftPicker = false }
         )

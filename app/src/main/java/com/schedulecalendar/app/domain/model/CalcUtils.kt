@@ -134,7 +134,7 @@ object CalcUtils {
         if (actualStart != null) {
             var aS = timeToMin(actualStart)
             // 跨午夜班次：若打卡时间落在凌晨窗口（≤ 下班时间），视为班次开始日的次日，避免误判为巨额早到
-            if (sS0 > sE0 && aS <= sE0) aS += 1440
+            if (sE0 in (aS until sS0)) aS += 1440
             val diff = sS0 - aS  // 正=早到 负=迟到
             if (diff > 0) {
                 if (!ignoreEarlyArrival) {
@@ -495,7 +495,8 @@ object CalcUtils {
 
         // 请假折算：完整请假天 × 标准工时 + 附加状态请假小时 → 按标准工时折算天数
         val totalLeaveHours = leaveDaysCount * foldStdH + leaveStatusHours
-        val leaveDays = if (foldStdH > 0) (totalLeaveHours / foldStdH).toInt() else 0
+        // foldStdH 在上方已保证 > 0（非正数回退 8.0），可直接相除
+        val leaveDays = (totalLeaveHours / foldStdH).toInt()
         val leaveHoursRemainder = roundD2(totalLeaveHours - leaveDays * foldStdH)
 
         val total = normalHours + overtimeHours + weekendHours + holidayHours
@@ -710,7 +711,7 @@ object CalcUtils {
         attendConfig: AttendConfig
     ): List<DayScheduleDetail> = getMonthScheduleDetailsInternal(
         year, month, schedules, shifts, extraItems,
-        { date -> CalcInputs(salaryConfig, attendConfig, breaks) },
+        { _ -> CalcInputs(salaryConfig, attendConfig, breaks) },
         contentFingerprint(listOf(breaks, salaryConfig, attendConfig))
     )
 

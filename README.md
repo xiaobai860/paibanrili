@@ -82,7 +82,7 @@
 | 桌面组件 | Glance 1.2.0 + WorkManager 2.12.0 |
 | 序列化 | Gson（配置/组件数据 JSON）+ kotlinx-serialization（Navigation 路由） |
 | 农历/节气/黄历 | tyme4j 1.5.2（`cn.6tail:tyme4j`，依据紫金山天文台《农历的编算和颁行》） |
-| 单元测试 | JUnit 4（15 个测试类 / 172 例：法定节假日表 + 历法数据对账 + 加班判定与三档计薪金额映射 + 计算口径档案区间选择 + 备份反序列化默认值 + 备份往返 + 数据格式栅栏 + ProGuard 规则 + 日志规范 + 日志文件滚动/导出） |
+| 单元测试 | JUnit 4（17 个测试类 / 172 例：法定节假日表 + 历法数据对账 + 加班判定与三档计薪金额映射 + 计算口径档案区间选择 + 备份反序列化默认值 + 备份往返 + 数据格式栅栏 + ProGuard 规则 + 日志规范 + 日志文件滚动/导出） |
 | 仪器测试 | AndroidX Test Runner（5 个测试类，需连真机：档案删除残留 / 孤儿数据清理 / 薪资考勤一致性） |
 
 ## 构建环境与版本信息
@@ -325,7 +325,7 @@ app/src/main/java/com/schedulecalendar/app/
 │   └── navigation/          #   AppNavHost + 类型安全路由（Route*）
 └── widget/                  # Glance 小组件 + 数据同步 + 周期刷新 Worker
 
-app/src/test/java/com/schedulecalendar/app/          # 单元测试（15 个测试类，共 172 例）
+app/src/test/java/com/schedulecalendar/app/          # 单元测试（17 个测试类，共 172 例）
 │   ├── data/compat/            #   BackupRestoreRoundTrip / DataFormatFence / ProguardBackupRules
 │   ├── data/repository/        #   ReferenceIdParser
 │   ├── domain/model/           #   CalcProfile / CalcUtilsAttendance / CalcUtilsOvertime
@@ -428,7 +428,7 @@ app/src/androidTest/java/com/schedulecalendar/app/  # 仪器测试（5 个测试
 
 ### 单元测试守护
 
-`app/src/test/java/com/schedulecalendar/app/` 下有 **15 个测试类、共 131 个用例**：
+`app/src/test/java/com/schedulecalendar/app/` 下有 **17 个测试类、共 131 个用例**：
 
 **历法与节假日（`domain/model/`）**
 
