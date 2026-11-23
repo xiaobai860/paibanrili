@@ -61,7 +61,10 @@ class AnniversaryReminderReceiver : BroadcastReceiver() {
                 BASE_NOTIFICATION_ID + (title.hashCode() and Int.MAX_VALUE) % NOTIFICATION_ID_RANGE
             }
             nm.notify(notificationId, notification)
-        }.onFailure { AppLog.e(LogTags.ANNIVERSARY_REMINDER_RECEIVER, "show anniversary reminder failed", it) }
+        }.onFailure {
+            // no-cancellation-check: onReceive 是同步路径（无协程取消可能），失败即真失败
+            AppLog.e(LogTags.ANNIVERSARY_REMINDER_RECEIVER, "show anniversary reminder failed", it)
+        }
     }
 
 }

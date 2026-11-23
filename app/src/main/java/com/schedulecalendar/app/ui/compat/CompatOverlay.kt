@@ -241,6 +241,7 @@ private fun shareBackupFile(context: Context, file: BackupFile) {
         }
         context.startActivity(Intent.createChooser(intent, "导出旧数据备份"))
     }.onFailure {
+        // no-cancellation-check: 同步分享路径（无协程取消可能），失败即真失败
         AppLog.e(LogTags.COMPAT_GATE, "分享旧数据备份失败", it)
         Toast.makeText(
             context, "分享失败：${it.message}", Toast.LENGTH_SHORT

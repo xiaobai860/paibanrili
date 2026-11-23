@@ -291,6 +291,9 @@ class BackupManager @Inject constructor(
         // 1. 计算当前数据指纹（轻量，~30ms）
         val currentFp = runCatching { computeBackupDataSignature() }
             .getOrElse {
+                // 协程取消**不是失败**：必须原样抛出。runCatching 会吞掉 CancellationException，
+                // 取消被误记成 E 级错误（实测 2026-11-13 凌晨出现 "autoBackup write failed / Job was cancelled"）。
+                if (it is kotlinx.coroutines.CancellationException) throw it
                 AppLog.e(LogTags.BACKUP_MANAGER, "autoBackup skipped: signature compute failed", it)
                 return
             }
@@ -352,6 +355,10 @@ class BackupManager @Inject constructor(
 
             AppLog.i(LogTags.BACKUP_MANAGER, "autoBackup written: $lastBackupLocation (force=$force, fp=$currentFp)")
         }.onFailure {
+            // 协程取消**不是失败**：必须原样抛出。runCatching 会吞掉 CancellationException，
+            // 结果是「任务被取消」被记成 E 级 "autoBackup write failed"，还把 lastAppBackupError
+            // 写成 "Job was cancelled" → UI 误显示「备份失败」（2026-11-13 现场日志实证）。
+            if (it is kotlinx.coroutines.CancellationException) throw it
             lastAppBackupError = it.message ?: it::class.simpleName
             AppLog.e(LogTags.BACKUP_MANAGER, "autoBackup write failed", it)
         }
@@ -485,7 +492,11 @@ class BackupManager @Inject constructor(
             lastShiftConfigContentHash = contentHash
             pruneShiftConfigBackups(keepCount, listShiftConfigBackups())
             AppLog.i(LogTags.BACKUP_MANAGER, "autoBackupShiftConfig written: $fileName")
-        }.onFailure { AppLog.e(LogTags.BACKUP_MANAGER, "autoBackupShiftConfig failed", it) }
+        }.onFailure {
+            // 同上：协程取消原样抛出，不算失败、不记 E
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            AppLog.e(LogTags.BACKUP_MANAGER, "autoBackupShiftConfig failed", it)
+        }
     }
 
     // ── 手动备份（由 StorageViewModel 调用） ─────────────

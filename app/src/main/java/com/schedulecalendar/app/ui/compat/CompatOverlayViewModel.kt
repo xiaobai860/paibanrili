@@ -46,7 +46,11 @@ class CompatOverlayViewModel @Inject constructor(
             // 列目录是阻塞 IO，必须离主线程（备份文件可能几十个、上百 KB 起步）
             val files = withContext(Dispatchers.IO) {
                 runCatching { backupManager.listAppDataBackups() }
-                    .onFailure { AppLog.e(LogTags.COMPAT_GATE, "列应用数据备份失败", it) }
+                    .onFailure {
+                        // 协程取消不是失败：原样抛出（viewModelScope 被取消时不应记 E）
+                        if (it is kotlinx.coroutines.CancellationException) throw it
+                        AppLog.e(LogTags.COMPAT_GATE, "列应用数据备份失败", it)
+                    }
                     .getOrDefault(emptyList())
             }.sortedByDescending { it.createdAt }
             _backups.value = files

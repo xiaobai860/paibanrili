@@ -77,6 +77,68 @@ class LoggingConventionTest {
         )
     }
 
+    /**
+     * 在 `onFailure` / `getOrElse` 里记 **E 级**日志前，必须先处理**协程取消**。
+     *
+     * `runCatching` 会把 `CancellationException` 一并吞掉：协程被取消（页面退出、任务被替换、
+     * 进程被回收）时会被误记成 E 级「失败」，还会把 `lastAppBackupError` 之类状态写成
+     * "Job was cancelled" → UI 误显示「备份失败」。
+     *
+     * 2026-11-13 现场日志实证：导出日志里 10 天**唯一**一条 E 就是这条误报
+     * （`BackupManager: autoBackup write failed` + `Job was cancelled`）——真失败一条没有。
+     *
+     * 正确写法：`if (it is kotlinx.coroutines.CancellationException) throw it`（原样抛出，交给协程的
+     * 结构化并发处理）；Glance 组件取消上一轮 composition 走的是 `IllegalStateException`，
+     * 用 `GlanceSessionError` / `isGlanceSession` 判定即可。
+     *
+     * 同步路径（分享 / 导出 / BroadcastReceiver）不可能被协程取消，可在块内写
+     * `// no-cancellation-check` 显式豁免。
+     */
+    @Test
+    fun errorLogInsideOnFailureMustHandleCoroutineCancellation() {
+        val offenders = mutableListOf<String>()
+        val blockStart = Regex("""\.(?:onFailure|getOrElse)\s*\{""")
+        // strip = false：豁免标记写在注释里（forEachSource 默认会把注释抹成空格，读不到）
+        forEachSource(strip = false) { path, code ->
+            if (path.normPath().endsWith(guardFile)) return@forEachSource
+            blockStart.findAll(code).forEach { m ->
+                // 取配对大括号之间的真实块内容（源码里常跨多行，逐行正则会漏）
+                val rest = code.substring(m.range.last + 1)
+                var depth = 1
+                var i = 0
+                while (i < rest.length && depth > 0) {
+                    when (rest[i]) {
+                        '{' -> depth++
+                        '}' -> depth--
+                    }
+                    i++
+                }
+                val block = rest.substring(0, (i - 1).coerceAtLeast(0))
+                // 「是否记了 E」「是否处理了取消」只看真实代码（注释里的字样不算）；
+                // 「是否豁免」看原文（豁免标记就写在注释里）
+                val codeOnly = stripComments(block)
+                val logsError = codeOnly.contains("AppLog.e")
+                val handlesCancellation = codeOnly.contains("CancellationException") ||
+                    codeOnly.contains("GlanceSession") || codeOnly.contains("isGlanceSession")
+                val exempt = block.contains("no-cancellation-check")
+                if (logsError && !handlesCancellation && !exempt) {
+                    val lineNo = code.substring(0, m.range.first).count { it == '\n' } + 1
+                    val head = codeOnly.trim().replace(Regex("\\s+"), " ").take(90)
+                    offenders += "$path:$lineNo: onFailure/getOrElse 里记 E 级日志但未处理协程取消 | 块首: $head"
+                }
+            }
+        }
+        assertTrue(
+            "在 onFailure/getOrElse 里记 E 级日志前必须处理协程取消：runCatching 会吞掉 " +
+                "CancellationException → 协程被取消被误记成 E 级失败、还会把错误状态写成 " +
+                "\"Job was cancelled\"（UI 误显示备份失败）。请加 " +
+                "`if (it is kotlinx.coroutines.CancellationException) throw it`；" +
+                "同步路径可写 `// no-cancellation-check` 显式豁免：\n" +
+                offenders.joinToString("\n"),
+            offenders.isEmpty()
+        )
+    }
+
     @Test
     fun noStdoutOrOtherLoggingFramework() {
         val offenders = mutableListOf<String>()
@@ -320,8 +382,11 @@ class LoggingConventionTest {
      * 2026-10-26 起从「只扫 main」扩展为三套全扫；2026-11-05 再加固：
      * 不再限定 `com/schedulecalendar/app` 包路径、不再只扫 `.kt`、补上 `debug`/`release`
      * 源集与 `lint/` 模块 —— 旧实现下这些位置新增裸 `Log` 完全没人拦。
+     *
+     * @param strip 是否剥掉注释内容。默认 true：多数规则不能被注释里的示例触发。
+     *   需要读注释本身（如「块内豁免标记」类规则）时传 false。
      */
-    private fun forEachSource(action: (path: String, code: String) -> Unit) {
+    private fun forEachSource(strip: Boolean = true, action: (path: String, code: String) -> Unit) {
         val roots = mutableListOf<File>()
         val srcSets = listOf("main", "debug", "release", "test", "androidTest")
         listOf("app/src", "src", "../src").forEach { base ->
@@ -344,7 +409,10 @@ class LoggingConventionTest {
                     .toList()
             }
             .distinctBy { it.canonicalPath }
-            .forEach { f -> action(f.path, stripComments(f.readText())) }
+            .forEach { f ->
+                val raw = f.readText()
+                action(f.path, if (strip) stripComments(raw) else raw)
+            }
     }
 
     /**

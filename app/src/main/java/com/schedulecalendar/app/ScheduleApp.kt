@@ -210,6 +210,8 @@ class ScheduleApp : Application() {
      */
     private suspend fun runSafely(tag: String, block: suspend () -> Unit) {
         runCatching { block() }.onFailure {
+            // 协程取消不是失败：原样抛出（runCatching 会吞掉取消 → 记成 W 级噪音并破坏取消语义）
+            if (it is kotlinx.coroutines.CancellationException) throw it
             AppLog.w(LogTags.APP, "$tag failed", it)
         }
     }
