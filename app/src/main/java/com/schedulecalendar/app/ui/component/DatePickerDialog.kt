@@ -141,14 +141,21 @@ fun WheelFullDatePickerDialog(
 
                 // 实时预览：滚轮不响应点击时，"选没选上"只能靠这里判断
                 Text(
-                    text = "已选：${snappedYear}年$mLabels[snappedMonth - 1]${dLabels[snappedDay - 1]}",
+                    // ⚠️ 索引必须用 getOrNull：
+                    //   ① 字符串模板里 "$mLabels[...]" 只解析 $mLabels（简单标识符），
+                    //      方括号部分会被当字面文本输出 → 必须写成 "${mLabels[...]}"；
+                    //   ② 首帧时 snappedDay 可能还大于 maxDay（收窄要等 LaunchedEffect），
+                    //      直接索引会越界崩溃 → 用 getOrNull 兜底。
+                    text = "已选：${snappedYear}年" +
+                        (mLabels.getOrNull(snappedMonth - 1) ?: "${snappedMonth}月") +
+                        (dLabels.getOrNull(snappedDay - 1) ?: "${snappedDay}日"),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
                 )
 
                 // 三列滚轮：年 / 月 / 日
-                // ⚠️ 列间留间距：库的选中高亮框每列一个，紧挨着会连成一片（用户反馈）
+                // ⚠️ 整体居中（用 Arrangement.spacedBy 会让各项靠左排），列间用 Spacer 留间距
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -162,7 +169,7 @@ fun WheelFullDatePickerDialog(
                                 }
                             }
                         },
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // 年
@@ -193,6 +200,9 @@ fun WheelFullDatePickerDialog(
                         }
                     )
 
+                    // 列间留间距（隔开两个高亮框），整体仍居中
+                    Spacer(Modifier.width(10.dp))
+
                     // 月
                     WheelTextPicker(
                         size = DpSize(74.dp, 128.dp),
@@ -220,6 +230,9 @@ fun WheelFullDatePickerDialog(
                             null
                         }
                     )
+
+                    // 列间留间距（隔开两个高亮框），整体仍居中
+                    Spacer(Modifier.width(10.dp))
 
                     // 日
                     WheelTextPicker(
@@ -385,7 +398,7 @@ fun WheelDatePickerDialog(
                                 }
                             }
                         },
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Year picker
@@ -414,6 +427,9 @@ fun WheelDatePickerDialog(
                             null
                         }
                     )
+
+                    // 列间留间距（隔开两个高亮框），整体仍居中
+                    Spacer(Modifier.width(20.dp))
 
                     // Month picker
                     WheelTextPicker(

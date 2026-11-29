@@ -419,7 +419,9 @@ private fun CustomAdvanceTimeDialog(
                 )
 
                 // 两列滚轮：小时 / 分钟
-                // ⚠️ 列间留间距：库的选中高亮框每列一个，紧挨着会连成一片（用户反馈）
+                // ⚠️ 列间留间距 + 整体居中：
+                //   · 用 Arrangement.spacedBy 只会把各项**靠左排**（不居中），所以这里用 Center + Spacer；
+                //   · Spacer 是为了隔开两个选中高亮框（紧挨着会连成一片，用户反馈）。
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -433,7 +435,7 @@ private fun CustomAdvanceTimeDialog(
                                 }
                             }
                         },
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // 小时滚轮
@@ -459,6 +461,9 @@ private fun CustomAdvanceTimeDialog(
                             null
                         }
                     )
+
+                    // 两列之间留间距（隔开两个高亮框），整体仍居中
+                    Spacer(Modifier.width(20.dp))
 
                     // 分钟滚轮
                     WheelTextPicker(
