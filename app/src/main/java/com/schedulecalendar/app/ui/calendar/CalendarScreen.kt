@@ -569,7 +569,9 @@ fun CalendarScreen(navController: NavController, vm: CalendarViewModel = hiltVie
                         val pageMonthOffset = pageIndex - 500
                         val pageYM = YearMonth.of(today.year, today.monthValue).plusMonths(pageMonthOffset.toLong())
                         // 渲染自证：pager 第 N 页实际渲染的是哪个月（跳月链路诊断用；
-                        // keyed → 每月只打一次，不刷屏；放在 pager 层而非渲染函数里，保持渲染函数无副作用）
+                        // 放在 pager 层而非渲染函数里，保持渲染函数无副作用）。
+                        // 频率：每个被组合的页面「每月一条」——滑动一次会经过相邻页，最多 2~3 条；
+                        // keyed 到 pageYM，故同页不会重复打。release 下 D 级被整体剔除 → 零开销。
                         LaunchedEffect(pageYM) {
                             AppLog.d(
                                 LogTags.CALENDAR_SCREEN,

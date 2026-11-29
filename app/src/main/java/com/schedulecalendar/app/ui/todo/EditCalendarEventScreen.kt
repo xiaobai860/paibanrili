@@ -21,6 +21,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.schedulecalendar.app.ui.component.ScheduleTopBar
+import com.schedulecalendar.app.ui.component.WheelFullDatePickerDialog
 import java.util.Calendar
 
 /**
@@ -231,32 +232,22 @@ fun EditCalendarEventScreen(
         }
     }
 
-    // 日期选择弹窗
+    // 日期选择弹窗（滚轮式，与纪念日页的日期选择器保持一致）
     if (showDatePicker) {
-        val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = Calendar.getInstance().apply {
-                set(selectedYear, selectedMonth - 1, selectedDay)
-            }.timeInMillis
-        )
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { millis ->
-                        val c = Calendar.getInstance().apply { timeInMillis = millis }
-                        selectedYear = c.get(Calendar.YEAR)
-                        selectedMonth = c.get(Calendar.MONTH) + 1
-                        selectedDay = c.get(Calendar.DAY_OF_MONTH)
-                    }
-                    showDatePicker = false
-                }) { Text("确定") }
+        WheelFullDatePickerDialog(
+            title = "选择日期",
+            currentYear = selectedYear,
+            currentMonth = selectedMonth,
+            currentDay = selectedDay,
+            yearList = ((selectedYear - 100)..(selectedYear + 30)).toList(),
+            onConfirm = { year, month, day ->
+                selectedYear = year
+                selectedMonth = month
+                selectedDay = day
+                showDatePicker = false
             },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("取消") }
-            }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+            onDismiss = { showDatePicker = false }
+        )
     }
 
     // 开始时间选择

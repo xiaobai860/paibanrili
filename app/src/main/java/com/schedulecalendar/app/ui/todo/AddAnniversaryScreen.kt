@@ -25,19 +25,20 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.schedulecalendar.app.domain.model.LunarCalendar
+import com.schedulecalendar.app.ui.component.CompactChoiceChip
 import com.schedulecalendar.app.ui.component.ImeAdaptiveOutlinedTextField
 import com.schedulecalendar.app.ui.component.ScheduleTopBar
 import com.schedulecalendar.app.ui.component.WheelFullDatePickerDialog
 import java.util.Calendar
 
 
-/** 系统日历事件提醒提前时间 */
-private enum class CalendarReminderTime(val label: String, val minutes: Int) {
-    AT_TIME("事件发生时", 0),
-    FIVE_MIN("提前 5 分钟", 5),
-    THIRTY_MIN("提前 30 分钟", 30),
-    ONE_HOUR("提前 1 小时", 60),
-    ONE_DAY("提前 1 天", 1440)
+/** 系统日历事件提醒提前时间（shortLabel 用于窄框等分排列，避免换行） */
+private enum class CalendarReminderTime(val shortLabel: String, val minutes: Int) {
+    AT_TIME("发生时", 0),
+    FIVE_MIN("5 分钟", 5),
+    THIRTY_MIN("30 分钟", 30),
+    ONE_HOUR("1 小时", 60),
+    ONE_DAY("1 天", 1440)
 }
 
 /**
@@ -391,16 +392,20 @@ fun AddAnniversaryScreen(
                 )
             }
             // 日历提醒提前时间选择
+            // ⚠️ 与「上下班提醒」页的提前时间选择框保持一致：用 CompactChoiceChip（内边距可调）
+            //    + weight(1f) 等分 + 短标签；原先用 FilterChip 自然宽度排列，5 枚 chip 放不下
+            //    → 最后一枚（「提前 1 小时」）被挤成三行。
             if (addCalendarReminder) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     CalendarReminderTime.entries.forEach { option ->
-                        FilterChip(
+                        CompactChoiceChip(
                             selected = calendarReminderTime == option,
                             onClick = { calendarReminderTime = option },
-                            label = { Text(option.label, style = MaterialTheme.typography.labelSmall) }
+                            label = option.shortLabel,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }

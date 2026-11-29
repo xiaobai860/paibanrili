@@ -1,12 +1,14 @@
 // app/src/main/java/com/schedulecalendar/app/ui/component/CommonComponents.kt
 package com.schedulecalendar.app.ui.component
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -27,7 +29,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.schedulecalendar.app.domain.util.hexToColorSafe
 import com.schedulecalendar.app.ui.theme.ShiftPresetColors
 import kotlinx.coroutines.delay
@@ -294,6 +298,56 @@ fun ImeAdaptiveOutlinedTextField(
         if (isFocused && fieldHeight.intValue > 0) {
             delay(100.milliseconds)
             scrollAboveIme()
+        }
+    }
+}
+
+/**
+ * 紧凑型选择框：替代 FilterChip（放在这里供多页面共用）。
+ *
+ * FilterChip 内部左右内边距固定（Material3 未提供调整参数），在多等分窄框内文本容易换行
+ * （如纪念日页的 5 枚提醒时间 chip，最后一枚会被挤成三行）；
+ * 此组件内边距可调（horizontal 4dp），文本居中、贴框显示，放不下时才自然换行（不裁切、不省略）。
+ * 选中态使用主题主色 + 反白文字，对比明显。
+ */
+@Composable
+fun CompactChoiceChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    val container = if (selected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+    val content   = if (selected) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = container,
+        // 未选态加灰色描边，让按钮形状可见；选中态实心高亮（无边框）
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = modifier
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 36.dp)
+                .padding(horizontal = 4.dp, vertical = 6.dp)
+        ) {
+            Text(
+                text = label,
+                color = content,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                textAlign = TextAlign.Center,
+                maxLines = 2
+            )
         }
     }
 }

@@ -4,7 +4,6 @@ import android.Manifest
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,10 +16,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -28,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.commandiron.wheel_picker_compose.core.WheelPickerDefaults
 import com.commandiron.wheel_picker_compose.core.WheelTextPicker
+import com.schedulecalendar.app.ui.component.CompactChoiceChip
 import com.schedulecalendar.app.ui.component.PICKER_CONFIRM_TIMEOUT_MS
 import com.schedulecalendar.app.ui.component.ScheduleTopBar
 import kotlinx.coroutines.delay
@@ -537,51 +535,3 @@ private fun CustomAdvanceTimeDialog(
     }
 }
 
-/**
- * 紧凑型选择框：替代 FilterChip。
- *
- * FilterChip 内部左右内边距固定（Material3 未提供调整参数），在 4 等分窄框内文本容易换行；
- * 此组件内边距可调（horizontal 4dp），文本居中、贴框显示，放不下时才自然换行（不裁切、不省略）。
- * 选中态使用主题主色 + 反白文字，对比明显。
- */
-@Composable
-private fun CompactChoiceChip(
-    selected: Boolean,
-    onClick: () -> Unit,
-    label: String,
-    modifier: Modifier = Modifier
-) {
-    val container = if (selected) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
-    val content   = if (selected) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(50),
-        color = container,
-        // 未选态加灰色描边，让按钮形状可见；选中态实心高亮（无边框）
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (selected) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.outlineVariant
-        ),
-        modifier = modifier
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 36.dp)
-                .padding(horizontal = 4.dp, vertical = 6.dp)
-        ) {
-            Text(
-                text = label,
-                color = content,
-                fontSize = 13.sp,
-                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                textAlign = TextAlign.Center,
-                maxLines = 2
-            )
-        }
-    }
-}
