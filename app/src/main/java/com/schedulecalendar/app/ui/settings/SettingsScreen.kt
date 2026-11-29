@@ -4,6 +4,7 @@ import com.schedulecalendar.app.domain.util.FileLog
 import com.schedulecalendar.app.domain.util.LogTags
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -368,6 +369,19 @@ private fun PermissionManagementSection() {
     // minSdk = 34 (Android 14)，USE_EXACT_ALARM 为安装时自动授予的普通权限，始终已授予
     val hasExactAlarm = true
 
+    // 锁屏全屏提醒（USE_FULL_SCREEN_INTENT）
+    // Android 14+ 该权限是受限制的特殊权限：未授予时 setFullScreenIntent() 被系统**静默忽略**
+    // （不抛异常）→ 提醒降级为普通 heads-up，锁屏/熄屏时不再顶屏 60 秒。
+    // 用户可以在系统「特殊应用权限 → 全屏通知」里随时关闭，且关闭后没有任何提示 →
+    // 必须在这里把状态显性化，并给出自助授权入口。
+    // canUseFullScreenIntent() 自 API 34 引入，本项目 minSdk = 34，无需版本分支。
+    val canUseFullScreenIntent = remember(refreshTrigger) {
+        runCatching {
+            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                .canUseFullScreenIntent()
+        }.getOrDefault(true)
+    }
+
     // 电池优化白名单状态
     val isBatteryOptimizationIgnored = remember(refreshTrigger) {
         val pm = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
@@ -460,7 +474,20 @@ private fun PermissionManagementSection() {
                         granted = hasExactAlarm,
                         onAction = { }
                     )
-                    
+
+                    // 锁屏全屏提醒（USE_FULL_SCREEN_INTENT）
+                    // 未授权时到点提醒只是普通通知（锁屏不顶屏），且系统**不报错、不提示** →
+                    // 状态必须显性化，否则用户只会觉得"提醒变哑了"却找不到原因。
+                    PermissionItem(
+                        name = "锁屏全屏提醒",
+                        description = if (canUseFullScreenIntent)
+                            "已授权，到点提醒在锁屏 / 熄屏时会顶屏 60 秒"
+                        else
+                            "未授权，到点提醒只会像普通通知一样弹出（锁屏时不顶屏）。请在系统「全屏通知」里为本应用开启",
+                        granted = canUseFullScreenIntent,
+                        onAction = { openFullScreenIntentSettings(context) }
+                    )
+
                     // 电池优化白名单
                     PermissionItem(
                         name = "电池优化豁免",
@@ -592,6 +619,28 @@ private fun requestIgnoreBatteryOptimizations(context: Context) {
             context, "已打开系统电池优化列表，请找到本应用并设为「不受限制」",
             android.widget.Toast.LENGTH_SHORT
         ).show()
+    }
+}
+
+/**
+ * 打开系统「全屏通知」授权页（`ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT`）。
+ *
+ * Android 14+ 的 USE_FULL_SCREEN_INTENT 是**受限制的特殊权限**：用户可在
+ * 「设置 → 应用 → 特殊应用权限 → 全屏通知」里开关。一旦关闭，
+ * `setFullScreenIntent()` 会被系统**静默忽略**（不抛异常）→ 到点提醒降级为普通 heads-up，
+ * 锁屏/熄屏时不再顶屏，且**没有任何系统提示** —— 用户只会觉得"提醒变哑了"。
+ *
+ * 入口页在部分 ROM 上可能不存在 → 降级到应用详情页（用户可在权限列表里手动找）。
+ */
+private fun openFullScreenIntentSettings(context: Context) {
+    runCatching {
+        val intent = Intent(AndroidSettings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+            data = "package:${context.packageName}".toUri()
+        }
+        context.startActivity(intent)
+    }.onFailure { e ->
+        AppLog.w(LogTags.SETTINGS_SCREEN, "full screen intent settings intent failed", e)
+        openAppDetails(context)
     }
 }
 

@@ -17,7 +17,17 @@
       timing (alarms, calendars). You'll need to justify the need for this API.」——
       本应用的核心功能正是**排班日历 + 上下班精确提醒**，同时命中该政策明确列出的
       许可用例（alarms / calendars），因此属政策允许范围，无需申请豁免。
-      若将来上架 Google Play，需在 Play Console 的 justification 中填写同样理由。
+      若将来上架 Google Play，需在 Play Console 的 justification 中填写同样理由
+      （申报入口：Play Console → 应用内容 → 敏感权限 → 精确闹钟 / "Alarms & reminders"）。
+
+      【关于这条 IDE 提示本身】
+      它是 Android Studio 的 **manifest inspection（编辑器实时提示，黄色波浪线）**，
+      **不是 lint 检查项** —— 实测 `lintReportDebug` 报 0 errors、无任何精确闹钟相关 issue。
+      因此 `tools:ignore` 与 `lint { disable }` 都对它无效（两者只作用于 lint）。
+      要让它在 IDE 里消失，只能关掉对应 inspection：
+      Settings → Editor → Inspections → 搜 "exact alarm"（或 "restricted permission"）→ 取消勾选。
+      ⚠️ 本项目的态度是**保留该提示可见**：它提醒我们「该权限受商店政策约束」，
+      而提醒能否准时送达是本应用的核心功能，不适合用技术手段把提示藏起来。
 
       【技术前提】
       - minSdk = 34（Android 14+），USE_EXACT_ALARM 自 API 34 引入，故无需兼容旧版本分支；
@@ -46,20 +56,38 @@
       前提是渠道 importance ≥ IMPORTANCE_HIGH。
 
       【Android 14+ 的授予规则（IDE 会就此提示）】
-      该权限**只对「核心闹钟 / 通话」类应用自动授予**，其它用途需用户显式同意。
-      本应用的核心功能正是「排班日历 + 上下班精确提醒」（打卡类闹钟），
-      属日历/闹钟范畴，符合自动授予条件 —— 真机实测 `granted=true`。
+      AOSP 官方口径（source.android.com/docs/core/permissions/fsi-limits）：
+      - 该权限**只授予「提供通话 / 闹钟功能」的应用**（防广告骚扰与钓鱼凭据）；
+      - 「安装在 Android 14 上的所有应用，默认都启用该权限」，
+        **是 Google Play 商店**在安装后才对「不具备通话/闹钟功能」的应用撤销它；
+        → 本应用走国内分发 / 自用安装，**不经过 Play 撤销** → 真机实测 `granted=true` 成立；
+      - 在 Android 13 及更低版本上安装的应用，默认保持启用（升级路径同样保留）；
+      - 用户可在「设置 → 应用 → 特殊应用权限 → 全屏通知」里**随时关闭**，
+        而关闭后 `setFullScreenIntent()` 被系统**静默忽略**（不抛异常）→ 提醒降级为普通 heads-up。
+      本应用的核心功能正是「排班日历 + 上下班精确提醒」（打卡类闹钟），正落在许可用例内。
+
+      【官方查询 / 授权入口（API 34 起，minSdk 34 可直接用）】
+      - `NotificationManager.canUseFullScreenIntent()` —— 查询当前是否还能发全屏通知；
+      - `Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT` —— 跳系统授权页；
+      两者已在「设置 → 权限」区落地为「锁屏全屏提醒」一项（未授权时显示「前往设置」入口）。
 
       【为什么不改成"只通知不响铃"】
       全屏意图用于到点**抢注意力**（锁屏/熄屏时也顶屏 60 秒），配合渠道的闹钟铃声与振动，
       这是官方文档给出的闹钟式提醒的标准做法；缺少它时提醒容易被锁屏界面吞掉。
 
       【若上架 Google Play】
-      与 `USE_EXACT_ALARM` 一样需在 Play Console 填 justification，理由同上。
+      与 `USE_EXACT_ALARM` 一样需在 Play Console 填 justification，理由同上；
+      且须确保应用被归入「Alarms & reminders / 闹钟」类目，否则商店会撤销该权限。
 
       【降级行为】
-      若 ROM 未授予该权限，系统会把全屏意图**降级为普通通知**，
+      若 ROM 或用户未授予该权限，系统会把全屏意图**降级为普通通知**，
       不影响提醒本身的声音与弹出（渠道铃声与振动仍生效）。
+
+      【关于这条 IDE 提示本身】
+      与上面的 USE_EXACT_ALARM 同性质：它是 Android Studio 的 **manifest inspection
+      （编辑器实时提示，黄色波浪线）**，**不是 lint 检查项** —— 实测 lint 报告 0 errors、
+      无任何全屏意图相关 issue；因此 `tools:ignore` 与 `lint { disable }` 对它均无效。
+      本项目的态度是**保留提示可见**：它如实反映了「该权限受平台策略约束、用户可随时关闭」。
     -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
 
