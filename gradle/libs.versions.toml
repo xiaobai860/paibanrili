@@ -1,9 +1,9 @@
 [versions]
 agp                  = "9.5.3"
-# ⚠️ Kotlin 锁在 2.3 线：2.4.x 需要配套的 KSP 2.4.x，而 KSP 目前只到 2.3.14（无 2.4.x / 2.5.x）。
-#    IDE 在此处报的 "A newer version of kotlin-stdlib than 2.3.21 is available: 2.4.21" 属已知误报，
-#    单独升 Kotlin 会破坏 KSP/Room/Hilt 注解处理 —— 不要照着提示升。
-kotlin               = "2.3.21"
+# Kotlin 2.4.21（编译器 / Compose 插件 / serialization 插件 / stdlib 四者同版本）。
+# KSP 保持 2.3.14：KSP 自 2.3.0 起改用**独立版本线**，不再与 Kotlin 版本一一绑定
+# （兼容性矩阵：Kotlin 2.4.21 ↔ KSP 2.3.14），因此 KSP 不再是 Kotlin 升级的瓶颈。
+kotlin               = "2.4.21"
 ksp                  = "2.3.14"
 hilt                 = "2.60.1"
 compose-bom          = "2026.11.01"
