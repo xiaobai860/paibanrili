@@ -41,6 +41,7 @@ import com.schedulecalendar.app.ui.theme.ScheduleCalendarTheme
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlin.math.abs
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 
@@ -496,16 +497,54 @@ fun CalendarScreen(navController: NavController, vm: CalendarViewModel = hiltVie
                 val shiftMap = remember(state.allShifts) { state.allShifts.associateBy { it.id } }
 
                 // Sync pager position when ViewModel month changes externally
-                LaunchedEffect(state.year, state.month) {
-                    val targetPage = 500 + (state.year - today.year) * 12 + (state.month - today.monthValue)
-                    if (pagerState.currentPage != targetPage && !pagerState.isScrollInProgress) {
-                        pagerState.animateScrollToPage(targetPage)
+                // 目标页：500 是「今天所在月」的基准页，±月份数即目标页
+                val targetPage = 500 + (state.year - today.year) * 12 + (state.month - today.monthValue)
+                // 跳月进行中标记：防止②（pager→VM 回写）在跳月途中把刚选好的月份顶回去
+                var jumpTarget by remember { mutableIntStateOf(-1) }
+
+                // ① VM 月份变化 → pager 跳到对应页（顶部年月选择器 / 「今天」按钮 / 待办带月份跳入）
+                // ⚠️ 旧实现的两个坑（2026-11-30 修，用户反馈「点确定后日历没真的跳到那个月」）：
+                //   a) `if (currentPage != target && !isScrollInProgress)` —— 正在滚动时**静默跳过且不重试**，
+                //      滚动中点「确定」就是「点了没反应」；
+                //   b) 远近月份都用 animateScrollToPage —— 远距离会经过多个中间页，
+                //      动画一旦被打断（手指触摸 / 状态变化）就停在中间页，②再把中间页写回 VM，
+                //      结果是「标题跳了、网格没跳」或「跳到了别的月份」。
+                // 现在：0 页不动 / 1 页走动画（保留相邻月手感）/ ≥2 页**瞬时跳**（落点确定、无中间态）。
+                //      不再判断 isScrollInProgress —— scrollToPage / animateScrollToPage 自身会等
+                //      正在进行的滚动结束（ScrollableState 的互斥），静默跳过才是根因。
+                LaunchedEffect(targetPage) {
+                    val from = pagerState.currentPage
+                    if (from == targetPage) return@LaunchedEffect
+                    AppLog.d(
+                        LogTags.CALENDAR_SCREEN,
+                        "month jump: page $from -> $targetPage (${state.year}-${state.month})"
+                    )
+                    jumpTarget = targetPage
+                    try {
+                        if (abs(targetPage - from) == 1) {
+                            pagerState.animateScrollToPage(targetPage)
+                        } else {
+                            pagerState.scrollToPage(targetPage)
+                        }
+                        // 兜底：动画落点偏差时强制落在目标页（否则标题与网格会不一致）
+                        if (pagerState.currentPage != targetPage) {
+                            AppLog.d(
+                                LogTags.CALENDAR_SCREEN,
+                                "month jump fallback: ${pagerState.currentPage} -> $targetPage"
+                            )
+                            pagerState.scrollToPage(targetPage)
+                        }
+                    } finally {
+                        jumpTarget = -1
                     }
                 }
 
                 // When pager settles, update ViewModel month (lightweight, no data reload)
+                // ⚠️ 跳月进行中（jumpTarget >= 0）时**不回写**：否则停稳前的旧页/中间页会把用户
+                //    刚选好的月份顶回去 —— 表现就是「点了确定，日历没跳过去」。
                 LaunchedEffect(pagerState) {
                     snapshotFlow { pagerState.settledPage }.collect { page ->
+                        if (jumpTarget >= 0) return@collect
                         val pageYM = YearMonth.of(today.year, today.monthValue).plusMonths((page - 500).toLong())
                         if (pageYM.year != state.year || pageYM.monthValue != state.month) {
                             vm.updateDisplayMonth(pageYM.year, pageYM.monthValue)

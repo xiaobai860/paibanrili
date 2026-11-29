@@ -37,6 +37,7 @@ import com.google.gson.annotations.SerializedName
 import com.schedulecalendar.app.domain.model.*
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import dagger.hilt.EntryPoint
@@ -123,23 +124,33 @@ class ScheduleGlanceWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         // 组合期异常会被 Glance 框架捕获并保留上一次快照（不会崩进程），
         // 但仍记录日志便于排查渲染失败原因。
-        runCatching { provideContent { ClockInWidgetContent() } }
-            .onFailure { e ->
-                // ⚠️ Glance 在同一 widget 短时间收到多次更新请求时，会取消上一轮 composition，
-                // 上一轮 provideContent 抛 CancellationException
-                // （新 Compose："The coroutine was canceled because it left the composition"）。
-                // 这是**预期的竞态**（后一次 update 会覆盖结果），不是渲染失败 →
-                // 降级为 D 级，避免 E 级被这类噪音淹没（E 级应只留给真正的错误）。
-                // release 下 DIAGNOSTIC_LOGS=false，该调用被 R8 整个剔除 → 零开销。
-                if (e.isGlanceSessionCancelled()) {
-                    AppLog.d(
-                        LogTags.SCHEDULE_GLANCE_WIDGET,
-                        "provideGlance session cancelled (expected): ${e.message}"
-                    )
-                } else {
-                    AppLog.e(LogTags.SCHEDULE_GLANCE_WIDGET, "provideGlance failed", e)
-                }
+        //
+        // ⚠️ 刻意**不用 runCatching**：它会把 CancellationException 一并吞掉 → 破坏取消语义
+        // （Glance 的契约是「上一轮 provideContent 抛 CancellationException，交给协程的结构化并发」），
+        // 吞掉会让组合停在「静默不发布」状态、且现场日志里一条都看不到。
+        try {
+            provideContent { ClockInWidgetContent() }
+        } catch (e: CancellationException) {
+            // 预期竞态：session 被替换 → 旧组合被销毁 → 组合内协程被取消
+            // （Compose 1.8+ 为 ExitedCompositionCancellationException：
+            //   "The coroutine was canceled because it left the composition"）。
+            // → D 级（release 下由 DIAGNOSTIC_LOGS 剔除，零噪音），并**原样抛出**。
+            AppLog.d(
+                LogTags.SCHEDULE_GLANCE_WIDGET,
+                "provideGlance session replaced (expected): ${e.message}"
+            )
+            throw e
+        } catch (e: Throwable) {
+            if (e.isGlanceSessionCancelled()) {
+                // 旧版 Compose 的等价措辞（不是 CancellationException）→ 同样只是预期竞态
+                AppLog.d(
+                    LogTags.SCHEDULE_GLANCE_WIDGET,
+                    "provideGlance session cancelled (expected): ${e.message}"
+                )
+            } else {
+                AppLog.e(LogTags.SCHEDULE_GLANCE_WIDGET, "provideGlance failed", e)
             }
+        }
     }
 
     companion object {

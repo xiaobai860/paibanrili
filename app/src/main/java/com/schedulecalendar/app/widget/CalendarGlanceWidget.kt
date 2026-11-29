@@ -35,6 +35,7 @@ import com.schedulecalendar.app.domain.util.LogTags
 import com.google.gson.annotations.SerializedName
 import com.schedulecalendar.app.MainActivity
 import java.time.LocalDate
+import kotlinx.coroutines.CancellationException
 
 internal const val CALENDAR_WIDGET_DATA_PREFS = "calendar_widget_data_prefs"
 internal const val KEY_CALENDAR_WIDGET_JSON = "calendar_widget_json"
@@ -71,7 +72,8 @@ class CalendarGlanceWidget : GlanceAppWidget() {
         val maxH = sizes?.maxOfOrNull { it.height }?.value ?: 180f
         val isLarge = maxH >= 220f
         // 3x3 widget：显示 日期+班次+附加状态（3 项），launcher cell 大时不裁切
-        runCatching {
+        // ⚠️ 不用 runCatching：它会吞掉 CancellationException → 破坏取消语义（详见 GlanceSessionError.kt）
+        try {
             provideContent {
                 CalendarWidgetContent(
                     isLarge = isLarge,
@@ -81,9 +83,16 @@ class CalendarGlanceWidget : GlanceAppWidget() {
                     compact = true
                 )
             }
-        }.onFailure { e ->
-            // 预期竞态（Glance 取消上一轮 composition）→ D 级；真失败 → E 级。详见 GlanceSessionError.kt
+        } catch (e: CancellationException) {
+            // 预期竞态（session 被替换 → 旧组合被销毁）→ D 级 + 原样抛出，交给协程的结构化并发
+            AppLog.d(
+                LogTags.CALENDAR_GLANCE_WIDGET,
+                "provideGlance session replaced (expected): ${e.message}"
+            )
+            throw e
+        } catch (e: Throwable) {
             if (e.isGlanceSessionCancelled()) {
+                // 旧版 Compose 的等价措辞（不是 CancellationException）→ 同样只是预期竞态
                 AppLog.d(
                     LogTags.CALENDAR_GLANCE_WIDGET,
                     "provideGlance session cancelled (expected): ${e.message}"
@@ -337,7 +346,8 @@ private fun CalendarDayCellContent(
 class Calendar3x4GlanceWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         // 3x4 widget：显示 4 项内容（日期+班次+附加状态+农历），渲染完整所有行（保证 31 号可见）
-        runCatching {
+        // ⚠️ 不用 runCatching：它会吞掉 CancellationException → 破坏取消语义（详见 GlanceSessionError.kt）
+        try {
             provideContent {
                 CalendarWidgetContent(
                     isLarge = true,
@@ -346,9 +356,16 @@ class Calendar3x4GlanceWidget : GlanceAppWidget() {
                     maxVisibleRows = Int.MAX_VALUE
                 )
             }
-        }.onFailure { e ->
-            // 预期竞态（Glance 取消上一轮 composition）→ D 级；真失败 → E 级。详见 GlanceSessionError.kt
+        } catch (e: CancellationException) {
+            // 预期竞态（session 被替换 → 旧组合被销毁）→ D 级 + 原样抛出，交给协程的结构化并发
+            AppLog.d(
+                LogTags.CALENDAR_3X4_GLANCE_WIDGET,
+                "provideGlance session replaced (expected): ${e.message}"
+            )
+            throw e
+        } catch (e: Throwable) {
             if (e.isGlanceSessionCancelled()) {
+                // 旧版 Compose 的等价措辞（不是 CancellationException）→ 同样只是预期竞态
                 AppLog.d(
                     LogTags.CALENDAR_3X4_GLANCE_WIDGET,
                     "provideGlance session cancelled (expected): ${e.message}"
