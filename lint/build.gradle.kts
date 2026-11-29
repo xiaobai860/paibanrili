@@ -7,9 +7,12 @@ plugins {
 }
 
 dependencies {
-    compileOnly("com.android.tools.lint:lint-api:32.5.3")
-    compileOnly("com.android.tools.lint:lint-checks:32.5.3")
-    compileOnly("org.jetbrains.kotlin:kotlin-stdlib:2.3.21")
+    compileOnly(libs.lint.api)
+    compileOnly(libs.lint.checks)
+    // kotlin-stdlib 跟随项目 Kotlin 版本（= 版本目录里的 kotlin），不单独升级：
+    // Kotlin 2.4.x 需要配套的 KSP 2.4.x，而 KSP 目前只到 2.3.14 → 整条工具链被卡在 2.3 线。
+    //noinspection GradleDependencyUpdate
+    compileOnly(libs.kotlin.stdlib)
 }
 
 java {

@@ -1,5 +1,8 @@
 [versions]
 agp                  = "9.5.3"
+# ⚠️ Kotlin 锁在 2.3 线：2.4.x 需要配套的 KSP 2.4.x，而 KSP 目前只到 2.3.14（无 2.4.x / 2.5.x）。
+#    IDE 在此处报的 "A newer version of kotlin-stdlib than 2.3.21 is available: 2.4.21" 属已知误报，
+#    单独升 Kotlin 会破坏 KSP/Room/Hilt 注解处理 —— 不要照着提示升。
 kotlin               = "2.3.21"
 ksp                  = "2.3.14"
 hilt                 = "2.60.1"
@@ -15,6 +18,9 @@ gson                 = "2.14.0"
 glance               = "1.2.0"
 workmanager          = "2.12.0"
 junit                = "4.13.2"
+
+# 自定义 Lint 规则模块（:lint）依赖的 AGP lint API —— 版本必须与 AGP 对齐
+lint                 = "32.5.3"
 
 # 农历计算库（tyme4j 是 lunar 的升级版）
 tyme4j               = "1.5.5"
@@ -83,6 +89,12 @@ documentfile            = { group = "androidx.documentfile",        name = "docu
 
 # 单元测试（HolidayData 数据覆盖与一致性守护）
 junit                   = { group = "junit",                       name = "junit",                        version.ref = "junit" }
+
+# 自定义 Lint 规则模块（:lint，纯 Java + compileOnly）
+# 版本与 AGP 强绑定（32.5.3 对应 AGP 9.5.3），随 AGP 一起升，不要单独动
+lint-api                = { group = "com.android.tools.lint",      name = "lint-api",                     version.ref = "lint" }
+lint-checks             = { group = "com.android.tools.lint",      name = "lint-checks",                  version.ref = "lint" }
+kotlin-stdlib           = { group = "org.jetbrains.kotlin",        name = "kotlin-stdlib",                version.ref = "kotlin" }
 
 [plugins]
 android-application     = { id = "com.android.application",        version.ref = "agp" }
