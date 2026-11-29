@@ -165,13 +165,13 @@ fun SettingsScreen(navController: NavController) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    // 节假日数据更新时间：显示**官方已公告的真实年份范围**（HolidayData 不做预估 ⇒ 无预估值）
+                    // 节假日数据范围：显示**官方已公告的真实年份范围**（HolidayData 不做预估 ⇒ 无预估值）
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("节假日数据更新时间", style = MaterialTheme.typography.bodyMedium)
+                        Text("节假日数据范围", style = MaterialTheme.typography.bodyMedium)
                         val officialRange = HolidayData.officialYearRange()
                         Text(
                             "${officialRange.first}年–${officialRange.last}年",

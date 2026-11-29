@@ -270,7 +270,7 @@ object HolidayData {
      */
     fun getSolarTerm(date: String): String? = runCatching {
         val termDay = solarDayOf(date).getTermDay()
-        if (termDay.getDayIndex() == 0) termDay.getSolarTerm().getName() else null
+        if (termDay.dayIndex == 0) termDay.solarTerm.name else null
     }.getOrNull()
 
     /** 解析 "yyyy-MM-dd" 为 tyme4j 公历日；格式非法时抛异常，由调用方 runCatching 兜底 */
@@ -300,8 +300,6 @@ object HolidayData {
         val current = runCatching { java.time.LocalDate.parse(currentDate) }.getOrNull()
             ?: return Pair("未知", -1)
         val year = current.year
-        val month = current.monthValue
-        val day = current.dayOfMonth
 
         // 检查当天是否为节假日（调休补班日不算「在放假」）
         val todayHoliday = getHolidayName(currentDate)
@@ -311,7 +309,6 @@ object HolidayData {
 
         // 查找下一个节假日
         var nextHoliday: String? = null
-        var nextHolidayDate: java.time.LocalDate? = null
         var minDays = Int.MAX_VALUE
 
         // 遍历所有法定节假日，找最近的
@@ -327,10 +324,9 @@ object HolidayData {
                     dateParts[0].toInt(), dateParts[1].toInt(), dateParts[2].toInt()
                 )
                 val daysBetween = java.time.temporal.ChronoUnit.DAYS.between(current, holidayDate).toInt()
-                if (daysBetween > 0 && daysBetween < minDays) {
+                if (daysBetween in 1 until minDays) {
                     minDays = daysBetween
                     nextHoliday = holidayName
-                    nextHolidayDate = holidayDate
                 }
             }
 
@@ -341,10 +337,9 @@ object HolidayData {
                     dateParts[0].toInt(), dateParts[1].toInt(), dateParts[2].toInt()
                 )
                 val daysBetween = java.time.temporal.ChronoUnit.DAYS.between(current, holidayDate).toInt()
-                if (daysBetween > 0 && daysBetween < minDays) {
+                if (daysBetween in 1 until minDays) {
                     minDays = daysBetween
                     nextHoliday = holidayName
-                    nextHolidayDate = holidayDate
                 }
             }
         }
@@ -398,15 +393,19 @@ object HolidayData {
      * @return 传统节日名称，如果不是传统节日则返回 null
      */
     fun getTraditionalFestival(date: String): String? {
-        val fromLib = runCatching { solarDayOf(date).getLunarDay().getFestival()?.getName() }.getOrNull()
+        val fromLib = runCatching { solarDayOf(date).lunarDay.festival?.name }.getOrNull()
         if (fromLib != null) return fromLib
 
         // 补充：小年（tyme4j LunarFestival 未收录这两个日期）
         return runCatching {
-            val lunar = solarDayOf(date).getLunarDay()
-            when {
-                lunar.getMonth() == 12 && lunar.getDay() == 23 -> "北方小年"
-                lunar.getMonth() == 12 && lunar.getDay() == 24 -> "南方小年"
+            val lunar = solarDayOf(date).lunarDay
+            // 以 lunar.month 作为 when 的主体（原先每个分支都重复判 lunar.month == 12）
+            when (lunar.month) {
+                12 -> when (lunar.day) {
+                    23 -> "北方小年"
+                    24 -> "南方小年"
+                    else -> null
+                }
                 else -> null
             }
         }.getOrNull()
@@ -432,7 +431,7 @@ object HolidayData {
      * @return 节日名称，如果不是公历现代节日则返回 null
      */
     fun getInternationalFestival(date: String): String? {
-        val fromLib = runCatching { solarDayOf(date).getFestival()?.getName() }.getOrNull()
+        val fromLib = runCatching { solarDayOf(date).festival?.name }.getOrNull()
         if (fromLib != null) return fromLib
         return extraInternationalFestivals[date.takeLast(5)]
     }

@@ -35,8 +35,15 @@ class HolidayDataCrossCheckTest {
     /** tyme4j 内置公告数据覆盖到的最后一年（含） */
     private val tyme4jLastOfficialYear = 2027
 
-    /** tyme4j DATA 单个条目的字符长度：YYYYMMDD(8) + work(1) + nameIdx(1) + sign(1) + offset(2) */
-    private val ENTRY_LEN = 13
+    private companion object {
+        /**
+         * tyme4j DATA 单个条目的字符长度：YYYYMMDD(8) + work(1) + nameIdx(1) + sign(1) + offset(2)。
+         *
+         * 放 companion object 里才能用 `const val`（class 内不允许顶层常量），
+         * 而常量用 UPPER_SNAKE_CASE 才是 Kotlin 官方命名规范（普通 `private val` 不允许下划线）。
+         */
+        const val ENTRY_LEN = 13
+    }
 
     @Test
     fun ourHolidaysAndMakeupDays_matchTyme4jOfficialData() {

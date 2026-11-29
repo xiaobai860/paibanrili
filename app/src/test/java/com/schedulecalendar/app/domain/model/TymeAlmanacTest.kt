@@ -29,7 +29,7 @@ class TymeAlmanacTest {
     private fun fmt(d: LocalDate): String = "%04d-%02d-%02d".format(d.year, d.monthValue, d.dayOfMonth)
 
     /** tyme4j `LegalHoliday` 内置公告数据的最后一天（其常量 DATA 以 2026-10-10 补班收尾） */
-    private val LIB_DATA_END = LocalDate.of(2026, 10, 9)
+    private val libDataEnd = LocalDate.of(2026, 10, 9)
 
     // ══════════════════════════════════════════════════════════════════
     // 一、法定节假日 / 调休补班：与 tyme4j 官方公告数据对账
@@ -47,17 +47,17 @@ class TymeAlmanacTest {
         var compared = 0
         while (!d.isAfter(end)) {
             val s = fmt(d)
-            val lib = SolarDay.fromYmd(d.year, d.monthValue, d.dayOfMonth).getLegalHoliday()
+            val lib = SolarDay.fromYmd(d.year, d.monthValue, d.dayOfMonth).legalHoliday
             val ourIsOff = HolidayData.isLegalHoliday(s)
             val ourIsMakeup = HolidayData.isMakeupDay(s)
             val ourLabel = if (ourIsOff) "休" else if (ourIsMakeup) "班" else "无记录"
             if (lib != null) {
                 compared++
-                val libIsOff = !lib.isWork() // 库：休
+                val libIsOff = !lib.isWork // 库：休
                 if (libIsOff != ourIsOff || (!libIsOff && !ourIsMakeup)) {
-                    mismatches += "$s 库=${if (libIsOff) "休" else "班"}(${lib.getName()}) 本项目=$ourLabel"
+                    mismatches += "$s 库=${if (libIsOff) "休" else "班"}(${lib.name}) 本项目=$ourLabel"
                 }
-            } else if (!d.isAfter(LIB_DATA_END)) {
+            } else if (!d.isAfter(libDataEnd)) {
                 // 库数据覆盖范围内却查无记录 → 官方普通日，本项目也不得标记
                 compared++
                 if (ourIsOff || ourIsMakeup) {
@@ -190,6 +190,40 @@ class TymeAlmanacTest {
         assertEquals(null, HolidayData.getInternationalFestival("2026-02-15"))
     }
 
+    /**
+     * 「距离下一个法定节假日还有 N 天」倒计时。
+     *
+     * 该函数在小组件里被高频调用，且本次重构动过它的取最小值逻辑
+     * （去掉未读取的 nextHolidayDate + 比较改为范围检查）⇒ 用确定的日期把行为钉死。
+     *
+     * 口径：当天是法定节假日 → 天数 0；否则取**最近**的一个法定节假日（跨年查两年）。
+     */
+    @Test
+    fun nextHolidayCountdown_knownDates() {
+        // ⚠️ 断言拆成「名称」+「天数」两条：IDE 的 assertEquals 实参顺序检查要求 expected 是
+        //    字面量/常量，而 Pair(...) 是函数调用 → 会被判为顺序错误；拆开后失败信息也更精确
+        //    （能直接看出是名称不符还是天数不符）。
+        // 当天就是法定节假日 → 0 天
+        val onNewYear = HolidayData.getNextHolidayCountdown("2027-01-01")
+        assertEquals("元旦", onNewYear.first)
+        assertEquals(0, onNewYear.second)
+        val onSpringFestival = HolidayData.getNextHolidayCountdown("2026-02-16")
+        assertEquals("春节", onSpringFestival.first)
+        assertEquals(0, onSpringFestival.second)
+        // 2026-12-25 → 2027 元旦（1/1）= 7 天（2027 春节 2/6 更远，不应被选中）
+        val beforeNewYear = HolidayData.getNextHolidayCountdown("2026-12-25")
+        assertEquals("元旦", beforeNewYear.first)
+        assertEquals(7, beforeNewYear.second)
+        // 2026-11-30 → 2027 元旦 = 32 天
+        val fromToday = HolidayData.getNextHolidayCountdown("2026-11-30")
+        assertEquals("元旦", fromToday.first)
+        assertEquals(32, fromToday.second)
+        // 非法日期不抛异常（该函数在 Glance 组合内被调用）
+        val bad = HolidayData.getNextHolidayCountdown("bad-date")
+        assertEquals("未知", bad.first)
+        assertEquals(-1, bad.second)
+    }
+
     /** 清明节 / 冬至节 不应与节气重名重复展示 */
     @Test
     fun fullFestivalInfo_deduplicatesTermFestivals() {
@@ -271,11 +305,11 @@ class TymeAlmanacTest {
         while (d.year == 2026) {
             val h = LunarCalendar.getFullHuangLi(d.year, d.monthValue, d.dayOfMonth)
             val match = Regex("^冲(.)煞(.)$").find(h.chongSha)
-            assertNotNull("${d} 冲煞格式异常：${h.chongSha}", match)
+            assertNotNull("$d 冲煞格式异常：${h.chongSha}", match)
             val (animal, sha) = match!!.destructured
 
             val dayCycle = SolarDay.fromYmd(d.year, d.monthValue, d.dayOfMonth)
-                .getSixtyCycleDay().getSixtyCycle().getName()
+                .sixtyCycleDay.sixtyCycle.name
             val zhiIndex = branches.indexOf(dayCycle[1])
 
             assertEquals("${d}（${dayCycle}日）冲的生肖应为六冲", animals[(zhiIndex + 6) % 12].toString(), animal)
@@ -339,7 +373,7 @@ class TymeAlmanacTest {
                 if (days.isEmpty()) firstDate = fmt(d)
                 lastDate = fmt(d)
                 days += it
-                assertEquals("${d} 三伏与数九不应同时出现", null, h.nineDay)
+                assertEquals("$d 三伏与数九不应同时出现", null, h.nineDay)
             }
             d = d.plusDays(1)
         }
@@ -374,10 +408,10 @@ class TymeAlmanacTest {
             var d = LocalDate.of(year, 6, 1)
             while (d.year == year && d.monthValue <= 9) {
                 val sd = SolarDay.fromYmd(d.year, d.monthValue, d.dayOfMonth)
-                if (sd.getDogDay() != null) {
+                if (sd.dogDay != null) {
                     dogDays++
-                    if (sd.getNineDay() != null) overlapWithNine++
-                    if (sd.getPlumRainDay() != null) {
+                    if (sd.nineDay != null) overlapWithNine++
+                    if (sd.plumRainDay != null) {
                         overlapWithPlum++
                         hadPlumOverlap = true
                     }

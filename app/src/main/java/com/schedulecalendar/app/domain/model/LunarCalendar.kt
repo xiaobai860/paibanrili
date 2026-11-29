@@ -2,7 +2,6 @@
 package com.schedulecalendar.app.domain.model
 
 import com.tyme.lunar.LunarDay as TymeLunarDay
-import com.tyme.lunar.LunarMonth as TymeLunarMonth
 import com.tyme.sixtycycle.SixtyCycle
 import com.tyme.sixtycycle.SixtyCycleHour
 import com.tyme.solar.SolarDay
@@ -54,18 +53,18 @@ object LunarCalendar {
 
     fun solarToLunar(year: Int, month: Int, day: Int): LunarDate {
         val solarDay = SolarDay.fromYmd(year, month, day)
-        val lunarDay = solarDay.getLunarDay()
-        val lunarMonthObj = lunarDay.getLunarMonth()
-        val lunarYear = lunarMonthObj.getLunarYear().getYear()
+        val lunarDay = solarDay.lunarDay
+        val lunarMonthObj = lunarDay.lunarMonth
+        val lunarYear = lunarMonthObj.lunarYear.year
         // getMonth() 返回 1~12 的月份数；是否闰月由 isLeap() 单独判断（避免使用已废弃的 getMonthWithLeap()）
-        val lunarMonthNum = lunarMonthObj.getMonth()
-        val lunarDayNum = lunarDay.getDay()
-        val isLeap = lunarMonthObj.isLeap()
-        val sixtyCycleDay = lunarDay.getSixtyCycleDay()
-        val yearGanZhi = sixtyCycleDay.getYear().getName()
-        val monthGanZhi = sixtyCycleDay.getMonth().getName()
-        val dayGanZhi = sixtyCycleDay.getSixtyCycle().getName()
-        val zodiac = sixtyCycleDay.getYear().getEarthBranch().getZodiac().getName()
+        val lunarMonthNum = lunarMonthObj.month
+        val lunarDayNum = lunarDay.day
+        val isLeap = lunarMonthObj.isLeap
+        val sixtyCycleDay = lunarDay.sixtyCycleDay
+        val yearGanZhi = sixtyCycleDay.year.name
+        val monthGanZhi = sixtyCycleDay.month.name
+        val dayGanZhi = sixtyCycleDay.sixtyCycle.name
+        val zodiac = sixtyCycleDay.year.earthBranch.zodiac.name
         val monthText = if (isLeap) {
             "闰" + lunarMonth[lunarMonthNum - 1] + "月"
         } else {
@@ -102,19 +101,11 @@ object LunarCalendar {
         }
     }
 
-    fun getMonthGanZhi(year: Int, month: Int, day: Int): String {
-        val lunarDay = SolarDay.fromYmd(year, month, day).getLunarDay()
-        return lunarDay.getSixtyCycleDay().getMonth().getName()
-    }
-
-    fun getDayGanZhi(year: Int, month: Int, day: Int): String {
-        val lunarDay = SolarDay.fromYmd(year, month, day).getLunarDay()
-        return lunarDay.getSixtyCycle().getName()
-    }
-
     /** 星期，如「周一」；取自 tyme4j `SolarDay.getWeek()`（周一=1，与公历一致） */
     fun getWeekDayText(year: Int, month: Int, day: Int): String =
-        "周" + SolarDay.fromYmd(year, month, day).getWeek().getName()
+        "周" + SolarDay.fromYmd(year, month, day).week.name
+
+    data class SolarDate(val year: Int, val month: Int, val day: Int)
 
     /**
      * 农历转公历
@@ -124,16 +115,14 @@ object LunarCalendar {
      * @param isLeapMonth 是否闰月
      * @return 公历日期数据类
      */
-    data class SolarDate(val year: Int, val month: Int, val day: Int)
-
     fun lunarToSolar(lunarYear: Int, lunarMonth: Int, lunarDay: Int, isLeapMonth: Boolean = false): SolarDate {
         return try {
             val monthIndex = if (isLeapMonth) -lunarMonth else lunarMonth
             val ld = TymeLunarDay.fromYmd(lunarYear, monthIndex, lunarDay)
-            val sd = ld.getSolarDay()
-            val sm = sd.getSolarMonth()
-            SolarDate(sm.getSolarYear().getYear(), sm.getIndexInYear() + 1, sd.getDay())
-        } catch (e: Exception) {
+            val sd = ld.solarDay
+            val sm = sd.solarMonth
+            SolarDate(sm.solarYear.year, sm.indexInYear + 1, sd.day)
+        } catch (_: Exception) {
             SolarDate(lunarYear, lunarMonth, lunarDay)
         }
     }
@@ -150,12 +139,12 @@ object LunarCalendar {
      */
     fun lunarDateInSolarYear(solarYear: Int, lunarMonth: Int, lunarDay: Int): SolarDate? {
         for (ly in (solarYear - 1)..solarYear) {
-            val sd = runCatching { TymeLunarDay.fromYmd(ly, lunarMonth, lunarDay).getSolarDay() }
+            val sd = runCatching { TymeLunarDay.fromYmd(ly, lunarMonth, lunarDay).solarDay }
                 .getOrNull() ?: continue
-            val y = sd.getYear()
+            val y = sd.year
             if (y == solarYear) {
-                val m = sd.getSolarMonth()
-                return SolarDate(y, m.getIndexInYear() + 1, sd.getDay())
+                val m = sd.solarMonth
+                return SolarDate(y, m.indexInYear + 1, sd.day)
             }
         }
         return null
@@ -220,13 +209,13 @@ object LunarCalendar {
      */
     fun getHuangLiInfo(year: Int, month: Int, day: Int): HuangLiInfo {
         return try {
-            val lunarDayObj = SolarDay.fromYmd(year, month, day).getLunarDay()
-            val recommends = lunarDayObj.getRecommends().map { it.getName() }
-            val avoids = lunarDayObj.getAvoids().map { it.getName() }
-            val ecliptic = lunarDayObj.getTwelveStar().getEcliptic()
+            val lunarDayObj = SolarDay.fromYmd(year, month, day).lunarDay
+            val recommends = lunarDayObj.recommends.map { it.name }
+            val avoids = lunarDayObj.avoids.map { it.name }
+            val ecliptic = lunarDayObj.twelveStar.ecliptic
             HuangLiInfo(
-                level = ecliptic.getName(),                       // 「黄道」/「黑道」
-                isGood = ecliptic.getLuck().getName() == "吉",
+                level = ecliptic.name,                       // 「黄道」/「黑道」
+                isGood = ecliptic.luck.name == "吉",
                 yi = recommends,
                 ji = avoids
             )
@@ -246,46 +235,46 @@ object LunarCalendar {
         val dateStr = DateFormats.date(year, month, day)
         val solarDay = SolarDay.fromYmd(year, month, day)
         val lunar = solarToLunar(year, month, day)
-        val lunarDayObj = solarDay.getLunarDay()
-        val sixtyCycleDay = solarDay.getSixtyCycleDay()
-        val dayCycle = sixtyCycleDay.getSixtyCycle()
+        val lunarDayObj = solarDay.lunarDay
+        val sixtyCycleDay = solarDay.sixtyCycleDay
+        val dayCycle = sixtyCycleDay.sixtyCycle
 
         val solarTerm = HolidayData.getSolarTerm(dateStr)
         val festival = HolidayData.getFullFestivalInfo(dateStr).firstOrNull()
         val huangLi = getHuangLiInfo(year, month, day)
 
         // 建除十二值神（由日支与月支推得）
-        val zhiChu = lunarDayObj.getDuty().getName()
+        val zhiChu = lunarDayObj.duty.name
         // 黄道黑道十二神（俗称「值神」）
-        val twelveStar = lunarDayObj.getTwelveStar()
-        val zhiShen = "${twelveStar.getName()}（${twelveStar.getEcliptic().getName()}）"
+        val twelveStar = lunarDayObj.twelveStar
+        val zhiShen = "${twelveStar.name}（${twelveStar.ecliptic.name}）"
         // 二十八宿：宿名 + 七曜 + 动物（如「角木蛟」），附吉凶
-        val star = lunarDayObj.getTwentyEightStar()
+        val star = lunarDayObj.twentyEightStar
         val xingXiu = buildString {
-            append(star.getName())
-            append(star.getSevenStar().getName())
-            append(star.getAnimal().getName())
+            append(star.name)
+            append(star.sevenStar.name)
+            append(star.animal.name)
             append("（")
-            append(star.getLuck().getName())
+            append(star.luck.name)
             append("）")
         }
         // 吉神宜趋 / 凶神宜忌（库按日神煞表拆分吉凶）
-        val gods = lunarDayObj.getGods()
-        val jiShen = gods.filter { it.getLuck().getName() == "吉" }.map { it.getName() }
-        val xiongSha = gods.filter { it.getLuck().getName() == "凶" }.map { it.getName() }
+        val gods = lunarDayObj.gods
+        val jiShen = gods.filter { it.luck.name == "吉" }.map { it.name }
+        val xiongSha = gods.filter { it.luck.name == "凶" }.map { it.name }
 
         val chongSha = chongShaByDay(dayCycle)
-        val pengZu = dayCycle.getPengZu().getName()
-        val naYinWuXing = dayCycle.getSound().getName()
-        val taiShen = lunarDayObj.getFetusDay().getName()
-        val shiChen = buildShiChen(sixtyCycleDay.getHours())
+        val pengZu = dayCycle.pengZu.name
+        val naYinWuXing = dayCycle.sound.name
+        val taiShen = lunarDayObj.fetusDay.name
+        val shiChen = buildShiChen(sixtyCycleDay.hours)
 
         // 节气类延伸：七十二候 / 数九 / 三伏 / 梅雨
-        val phenologyDay = solarDay.getPhenologyDay()
-        val phenologyName = phenologyDay.getPhenology().getName()
-        val threePhenologyName = phenologyDay.getPhenology().getThreePhenology().getName()
-        val nineDayText = solarDay.getNineDay()?.toString()
-        val dogDayText = solarDay.getDogDay()?.toString()
+        val phenologyDay = solarDay.phenologyDay
+        val phenologyName = phenologyDay.phenology.name
+        val threePhenologyName = phenologyDay.phenology.threePhenology.name
+        val nineDayText = solarDay.nineDay?.toString()
+        val dogDayText = solarDay.dogDay?.toString()
         val plumRainText = getPlumRainText(year, month, day)
 
         val result = FullHuangLi(
@@ -326,8 +315,8 @@ object LunarCalendar {
      * @return 「今日入梅」/「梅雨天（入梅第N天）」/「今日出梅」；不在梅雨期返回 null
      */
     fun getPlumRainText(year: Int, month: Int, day: Int): String? = runCatching {
-        val plumRainDay = SolarDay.fromYmd(year, month, day).getPlumRainDay() ?: return@runCatching null
-        if (plumRainDay.getPlumRain().getIndex() == 0) {
+        val plumRainDay = SolarDay.fromYmd(year, month, day).plumRainDay ?: return@runCatching null
+        if (plumRainDay.plumRain.index == 0) {
             val s = plumRainDay.toString() // 「入梅第N天」
             if (s == "入梅第1天") "今日入梅" else "梅雨天（$s）"
         } else {
@@ -347,11 +336,11 @@ object LunarCalendar {
         hours.mapIndexed { index, hour ->
             val startHour = (index * 2 + 23) % 24
             ShiChen(
-                name = hour.getSixtyCycle().getEarthBranch().getZodiac().getName(),
-                ganZhi = hour.getSixtyCycle().getName(),
+                name = hour.sixtyCycle.earthBranch.zodiac.name,
+                ganZhi = hour.sixtyCycle.name,
                 startTime = "%02d".format(startHour),
                 endTime = "%02d".format((startHour + 2) % 24),
-                isGood = hour.getTwelveStar().getEcliptic().getName() == "黄道"
+                isGood = hour.twelveStar.ecliptic.name == "黄道"
             )
         }
 
@@ -367,7 +356,7 @@ object LunarCalendar {
      * 且「同日干+相冲支」「天干相冲」等流派互不一致，自造即属自研 → **不显示**。
      */
     private fun chongShaByDay(dayCycle: SixtyCycle): String {
-        val branch = dayCycle.getEarthBranch()
-        return "冲${branch.getOpposite().getZodiac().getName()}煞${branch.getOminous().getName()}"
+        val branch = dayCycle.earthBranch
+        return "冲${branch.opposite.zodiac.name}煞${branch.ominous.name}"
     }
 }
