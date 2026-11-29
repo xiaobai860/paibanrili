@@ -184,6 +184,37 @@ class HolidayDataTest {
         assertTrue(HolidayData.isMakeupDay("2027-10-09"))
     }
 
+    /**
+     * 回归：**官方已核验年份的关键锚点日期不得被删除/改动**（数据更新规则①）。
+     *
+     * 规则①：已抓取的旧官方真实数据必须完整保留，不得删除 —— 历史年份的放假安排是**已发生**的事实，
+     * 且直接参与历史月工时与薪资的三档判定；删掉会让历史回溯出错。
+     *
+     * 锚点取每个官方年份的**元旦 / 春节首日（除夕）/ 国庆首日** —— 覆盖三张表里
+     * 最容易被"更新时顺手重写"的代表性日期。
+     */
+    @Test
+    fun officialYearAnchors_areNeverRemoved() {
+        val anchors = mapOf(
+            2024 to listOf("2024-01-01", "2024-02-10", "2024-10-01"),
+            2025 to listOf("2025-01-01", "2025-01-28", "2025-10-01"),
+            2026 to listOf("2026-01-01", "2026-02-15", "2026-10-01"),
+            2027 to listOf("2027-01-01", "2027-02-05", "2027-10-01")
+        )
+        for ((year, dates) in anchors) {
+            for (d in dates) {
+                assertTrue(
+                    "$d 是 $year 年的官方锚点日期，不得被删除（历史数据必须完整保留）",
+                    HolidayData.isLegalHoliday(d)
+                )
+                assertTrue(
+                    "$d 是 $year 年的官方锚点日期，必须有对应名称",
+                    HolidayData.getHolidayName(d) != null
+                )
+            }
+        }
+    }
+
     /** 回归：2027 年全年补班日应恰为官方公布的 5 天 */
     @Test
     fun year2027_makeupDays_areExactlyTheOfficialFive() {

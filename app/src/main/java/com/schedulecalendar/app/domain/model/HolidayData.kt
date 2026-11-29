@@ -130,6 +130,14 @@ object HolidayData {
     const val MIN_COVERED_YEAR = 2024
 
     /**
+     * **官方已公告**的年份范围（含端点）—— **只含官方真实数据，不含任何预估值**。
+     *
+     * 用于「设置 → 关于」展示（"节假日数据更新时间"）。由于本表**不做未来预估**
+     * （见 [MAX_COVERED_YEAR] 的说明），此范围即"官方数据的真实覆盖范围"。
+     */
+    fun officialYearRange(): IntRange = MIN_COVERED_YEAR..MAX_COVERED_YEAR
+
+    /**
      * 数据覆盖到的最后一年（含）。
      *
      * ⚠️ **只到「已由国务院办公厅公告」的那一年为止，不做未来预估**。
@@ -141,6 +149,18 @@ object HolidayData {
      *
      * 维护约定：每年国务院办公厅公告（通常在前一年 11 月发布）后，同步更新
      * [holidays] / [transferWorkdays] / [holidayNames] 三张表，并上调 [MAX_COVERED_YEAR]。
+     *
+     * ## ⚠️ 数据更新规则（两条硬规则，机器由守护测试强制）
+     * 1. **已抓取的旧官方真实数据必须完整保留，不得删除** —— 历史年份的放假/调休安排是
+     *    **已发生**的事实，且直接参与历史月工时与薪资的三档判定；删掉或改动会让历史回溯出错。
+     *    （强制：`HolidayDataCrossCheckTest` 与 tyme4j 内置官方公告数据逐日对账、
+     *    `HolidayDataTest.year20XX_matchesOfficialNotice` 逐年逐条回归、
+     *    `HolidayDataTest.officialYearAnchors_areNeverRemoved` 锚点不可删除。）
+     * 2. **旧的预估节假日数据在更新时必须被替换为对应的真实数据** —— 更新后所有旧数据中
+     *    **不得存在任何预估值**。放假/调休是逐年行政决定，预估一旦与官方公告不符，
+     *    **工时归类与薪资会静默算错**；宁可让超出覆盖范围的年份退化为「仅按周末判断」。
+     *    （强制：`HolidayDataInvariantsTest.noDataForYearsBeyondOfficialAnnouncement`
+     *    逐年全年检查官方未公告年份无任何放假/补班数据。）
      */
     const val MAX_COVERED_YEAR = 2027
 

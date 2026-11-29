@@ -1,4 +1,5 @@
 package com.schedulecalendar.app.ui.settings
+import com.schedulecalendar.app.domain.model.HolidayData
 import com.schedulecalendar.app.domain.util.AppLog
 import com.schedulecalendar.app.domain.util.FileLog
 import com.schedulecalendar.app.domain.util.LogTags
@@ -162,6 +163,21 @@ fun SettingsScreen(navController: NavController) {
                         Text("版本", style = MaterialTheme.typography.bodyMedium)
                         Text(versionName, style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    // 节假日数据更新时间：显示**官方已公告的真实年份范围**（HolidayData 不做预估 ⇒ 无预估值）
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("节假日数据更新时间", style = MaterialTheme.typography.bodyMedium)
+                        val officialRange = HolidayData.officialYearRange()
+                        Text(
+                            "${officialRange.first}年–${officialRange.last}年",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     // 导出诊断日志：把 App 私有目录里的日志合并成一份 → 拉起系统分享面板
