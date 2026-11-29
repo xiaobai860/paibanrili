@@ -534,6 +534,14 @@ fun CalendarScreen(navController: NavController, vm: CalendarViewModel = hiltVie
                             )
                             pagerState.scrollToPage(targetPage)
                         }
+                        // 落点自证：pager 当前页换算出的年月必须等于本次请求的目标年月
+                        val landedYM = YearMonth.of(today.year, today.monthValue)
+                            .plusMonths((pagerState.currentPage - 500).toLong())
+                        AppLog.d(
+                            LogTags.CALENDAR_SCREEN,
+                            "month jump done: page=${pagerState.currentPage} ym=$landedYM " +
+                                "want=${state.year}-${state.month}"
+                        )
                     } finally {
                         jumpTarget = -1
                     }
@@ -560,6 +568,14 @@ fun CalendarScreen(navController: NavController, vm: CalendarViewModel = hiltVie
                     ) { pageIndex ->
                         val pageMonthOffset = pageIndex - 500
                         val pageYM = YearMonth.of(today.year, today.monthValue).plusMonths(pageMonthOffset.toLong())
+                        // 渲染自证：pager 第 N 页实际渲染的是哪个月（跳月链路诊断用；
+                        // keyed → 每月只打一次，不刷屏；放在 pager 层而非渲染函数里，保持渲染函数无副作用）
+                        LaunchedEffect(pageYM) {
+                            AppLog.d(
+                                LogTags.CALENDAR_SCREEN,
+                                "grid render: page=$pageIndex ${pageYM.year}-${pageYM.monthValue}"
+                            )
+                        }
                         val pageFirstDow = LocalDate.of(pageYM.year, pageYM.monthValue, 1).dayOfWeek.let { if (it == DayOfWeek.SUNDAY) 6 else it.value - 1 }
                         val pageRows = (pageFirstDow + pageYM.lengthOfMonth() + 6) / 7
                         val prevPageYM = pageYM.minusMonths(1)
@@ -698,12 +714,13 @@ fun CalendarScreen(navController: NavController, vm: CalendarViewModel = hiltVie
         )
     }
 
-    // ── 滚轮日期选择弹窗 ──────────────────────────────────────────────
+    // ── 年月选择弹窗（第三方滚轮 + 实时预览 + 未选提示） ───────────────
     if (showDatePicker) {
         WheelDatePickerDialog(
             currentYear  = state.year,
             currentMonth = state.month,
             onConfirm    = { year, month ->
+                AppLog.d(LogTags.CALENDAR_SCREEN, "month picker confirm: $year-$month")
                 showDatePicker = false
                 vm.goToMonth(year, month)
             },

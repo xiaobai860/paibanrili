@@ -13,6 +13,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
@@ -25,7 +28,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.commandiron.wheel_picker_compose.core.WheelPickerDefaults
 import com.commandiron.wheel_picker_compose.core.WheelTextPicker
+import com.schedulecalendar.app.ui.component.PICKER_CONFIRM_TIMEOUT_MS
 import com.schedulecalendar.app.ui.component.ScheduleTopBar
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * 上下班提醒设置页面
@@ -339,17 +345,57 @@ private fun formatAdvanceTime(minutes: Int): String {
 /**
  * 自定义提前时间滚轮选择弹窗
  * 使用 WheelPicker 小时 + 分钟 两列滚轮
+ *
+ * 与日历页的年月选择器同一套处理（详见 `ui/component/DatePickerDialog.kt` 文件头）：
+ * 第三方滚轮**只响应拖动**、选中值只由异步回调 `onScrollFinished` 送达 →
+ * ① 实时预览（下方的「将提前 X 小时 Y 分钟提醒」）；
+ * ② 点「确定」的三种情形：值已刷新→立即确认 / 拖过但值未刷新→等回调自动确认 /
+ *    完全没拖→按当前值确认（旧行为，不提示）。
+ * ③ 两列之间留间距，避免两个选中高亮框连成一片。
  */
 @Composable
 private fun CustomAdvanceTimeDialog(
     onConfirm: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var snappedHour by remember { mutableIntStateOf(0) }
-    var snappedMinute by remember { mutableIntStateOf(0) }
+    // 滚轮选中值用 **可空** state 承载：
+    // ① null = 用户还没选过，与「选了 0 小时 0 分钟」区分得开；
+    // ② 初值不是 0 → 避免 IDE 的「值始终为零」误报（它看不到第三方库的 onScrollFinished 回调会改写它）。
+    var pickedHour by remember { mutableStateOf<Int?>(null) }
+    var pickedMinute by remember { mutableStateOf<Int?>(null) }
+    // 「确定」已点、但库的滚动停稳回调还没来 → 等回调到达后自动确认
+    var pendingConfirm by remember { mutableStateOf(false) }
+    // 用户是否在滚轮上拖动过（pointerInput Initial pass 观察，不消费事件）
+    var userDragged by remember { mutableStateOf(false) }
 
     val hourLabels = remember { (0..23).map { "${it}小时" } }
     val minuteLabels = remember { (0..59).map { "${it}分钟" } }
+
+    // 当前选中值（未选时按 0 小时 0 分钟 = 到点提醒）
+    val pickedHourValue = pickedHour ?: 0
+    val pickedMinuteValue = pickedMinute ?: 0
+
+    /**
+     * 当前选中值换算成「提前多少分钟」。
+     *
+     * 选中值只由**第三方库的 `onScrollFinished` 回调**改写，而 IDE 的数据流分析看不到那个
+     * 回调里的赋值 → 会对「值恒为初始值」误报（无论初值是 0 还是 null）。
+     * 这里把换算收敛成一个函数并显式抑制，避免整篇代码里散着一堆同源误报。
+     */
+    @Suppress("VARIABLE_ALWAYS_ZERO")
+    fun pickedMinutes(): Int = (pickedHour ?: 0) * 60 + (pickedMinute ?: 0)
+
+    // 兜底：等了库的停稳回调也没来（异常）→ 按当前值确认（与旧行为一致，不做提示）
+    LaunchedEffect(pendingConfirm) {
+        if (pendingConfirm) {
+            delay(PICKER_CONFIRM_TIMEOUT_MS.seconds)
+            if (pendingConfirm) {
+                pendingConfirm = false
+                // 协程里读委托 → 拿到最新值（不能用组合期求值的 pickedHourValue）
+                onConfirm(pickedMinutes())
+            }
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -373,9 +419,21 @@ private fun CustomAdvanceTimeDialog(
                 )
 
                 // 两列滚轮：小时 / 分钟
+                // ⚠️ 列间留间距：库的选中高亮框每列一个，紧挨着会连成一片（用户反馈）
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (event.changes.any { it.pressed && it.positionChanged() }) {
+                                        userDragged = true
+                                    }
+                                }
+                            }
+                        },
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // 小时滚轮
@@ -392,7 +450,12 @@ private fun CustomAdvanceTimeDialog(
                             border = null
                         ),
                         onScrollFinished = { snappedIndex ->
-                            snappedHour = snappedIndex
+                            pickedHour = snappedIndex
+                            // 已点过「确定」→ 回调一到就自动确认，用户不必再点一次
+                            if (pendingConfirm) {
+                                pendingConfirm = false
+                                onConfirm(pickedMinutes())
+                            }
                             null
                         }
                     )
@@ -411,15 +474,20 @@ private fun CustomAdvanceTimeDialog(
                             border = null
                         ),
                         onScrollFinished = { snappedIndex ->
-                            snappedMinute = snappedIndex
+                            pickedMinute = snappedIndex
+                            // 已点过「确定」→ 回调一到就自动确认，用户不必再点一次
+                            if (pendingConfirm) {
+                                pendingConfirm = false
+                                onConfirm(pickedMinutes())
+                            }
                             null
                         }
                     )
                 }
 
                 Text(
-                    text = if (snappedHour == 0 && snappedMinute == 0) "将到点立即提醒"
-                           else "将提前 ${if (snappedHour > 0) "${snappedHour}小时" else ""}${if (snappedMinute > 0) "${snappedMinute}分钟" else ""}提醒",
+                    text = if (pickedHourValue == 0 && pickedMinuteValue == 0) "将到点立即提醒"
+                           else "将提前 ${if (pickedHourValue > 0) "${pickedHourValue}小时" else ""}${if (pickedMinuteValue > 0) "${pickedMinuteValue}分钟" else ""}提醒",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp)
@@ -441,13 +509,22 @@ private fun CustomAdvanceTimeDialog(
                     }
                     Button(
                         onClick = {
-                            val totalMinutes = snappedHour * 60 + snappedMinute
-                            onConfirm(totalMinutes)
+                            // 三种情形（与年月选择器一致）：
+                            // ① 用户选过（值已刷新）→ 立即确认
+                            // ② 拖过但值还没刷新 → 等库的停稳回调到达后自动确认
+                            // ③ 完全没拖 → 与旧行为一致：按当前值确认
+                            //    （lambda 里读委托拿最新值，不能用组合期求值的 pickedHourValue）
+                            val changed = pickedHour != null || pickedMinute != null
+                            when {
+                                changed -> onConfirm(pickedMinutes())
+                                userDragged -> pendingConfirm = true
+                                else -> onConfirm(pickedMinutes())
+                            }
                         },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("确定")
+                        Text(if (pendingConfirm) "正在确认…" else "确定")
                     }
                 }
             }

@@ -582,7 +582,7 @@ fun AddAnniversaryScreen(
         }
     }
 
-    // ── 公历日期选择弹窗（滚轮） ──────────────────────────────
+    // ── 公历日期选择弹窗（第三方滚轮） ──────────────────────────────
     if (showDatePicker) {
         WheelFullDatePickerDialog(
             title = "选择日期",
@@ -600,7 +600,7 @@ fun AddAnniversaryScreen(
         )
     }
 
-    // ── 农历日期选择弹窗（滚轮） ──────────────────────────────
+    // ── 农历日期选择弹窗（第三方滚轮） ──────────────────────────────
     if (showLunarDatePicker) {
         WheelFullDatePickerDialog(
             title = "选择农历日期",

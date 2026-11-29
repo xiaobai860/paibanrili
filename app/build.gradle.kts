@@ -41,10 +41,10 @@ android {
         //   而 `-d` 只对 debuggable 包生效、release 包无效 → 只能「完整卸载（不带 -k）→ 安装」。
         //   （不要为此把 versionCode 改成日期型。）
         // 注意：Android 仅比较 versionCode 决定是否允许覆盖安装。
-        versionCode   = 258
+        versionCode   = 262
         // 诊断版 release（-PdiagLogs=true）在展示用版本号后追加「诊断版」三个字，
         // 便于「设置 → 关于」、dumpsys package 与导出日志里一眼区分；正式版不带后缀。
-        versionName   = "2026113002" + if (project.findProperty("diagLogs") == "true") "诊断版" else ""
+        versionName   = "2026113006" + if (project.findProperty("diagLogs") == "true") "诊断版" else ""
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -198,7 +198,8 @@ dependencies {
     // kotlinx-serialization（Navigation 2.8 类型安全路由依赖）
     implementation(libs.kotlinx.serialization.json)
 
-    // WheelPickerCompose（滚轮选择器组件）
+    // WheelPickerCompose（滚轮选择器组件：提醒设置页的「提前 N 小时 N 分钟」—— 60 项分钟用滚轮更顺手；
+    // 注意：滚轮的选中值靠**异步回调** onScrollFinished 送达，不响应点击 → 不可用于「点了确定要生效」的场景）
     implementation(libs.wheel.picker.compose)
 
     // 农历计算库（tyme4j 是 lunar 的升级版）
