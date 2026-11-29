@@ -125,8 +125,9 @@ class ScheduleGlanceWidget : GlanceAppWidget() {
         // 但仍记录日志便于排查渲染失败原因。
         runCatching { provideContent { ClockInWidgetContent() } }
             .onFailure { e ->
-                // ⚠️ Glance 在同一 widget 短时间收到多次更新请求时，会取消上一轮 composition
-                // 并抛出 IllegalStateException("The coroutine scope left the composition")。
+                // ⚠️ Glance 在同一 widget 短时间收到多次更新请求时，会取消上一轮 composition，
+                // 上一轮 provideContent 抛 CancellationException
+                // （新 Compose："The coroutine was canceled because it left the composition"）。
                 // 这是**预期的竞态**（后一次 update 会覆盖结果），不是渲染失败 →
                 // 降级为 D 级，避免 E 级被这类噪音淹没（E 级应只留给真正的错误）。
                 // release 下 DIAGNOSTIC_LOGS=false，该调用被 R8 整个剔除 → 零开销。

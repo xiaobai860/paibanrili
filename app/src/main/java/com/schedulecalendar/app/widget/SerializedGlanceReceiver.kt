@@ -13,7 +13,8 @@ import kotlinx.coroutines.launch
  *
  * 系统触发的 [onUpdate]（新增组件 / 开机 / 尺寸或配置变更）默认由 [GlanceAppWidgetReceiver]
  * 内部协程直接 update，可能与 APP 内 [syncAllWidgets] 的 update 重叠 → 上一次 provideGlance
- * 组合被取消，Glance 抛 "The coroutine scope left the composition"（非致命，但刷 error 日志）。
+ * 组合被取消，Glance 抛 CancellationException（"The coroutine was canceled because it left the
+ * composition"，非致命，但刷 error 日志）。
  *
  * 这里把系统 onUpdate 也收敛到 [widgetComposeMutex]，与 APP 内 [updateSerialized] 共用同一把锁，
  * 保证任意时刻只有一个组件在组合，从根上消除两类路径的重叠取消。

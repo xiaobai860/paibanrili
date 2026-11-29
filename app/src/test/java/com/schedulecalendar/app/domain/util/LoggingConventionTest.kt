@@ -88,7 +88,8 @@ class LoggingConventionTest {
      * （`BackupManager: autoBackup write failed` + `Job was cancelled`）——真失败一条没有。
      *
      * 正确写法：`if (it is kotlinx.coroutines.CancellationException) throw it`（原样抛出，交给协程的
-     * 结构化并发处理）；Glance 组件取消上一轮 composition 走的是 `IllegalStateException`，
+     * 结构化并发处理）；Glance 组件取消上一轮 composition 走的是 `CancellationException`
+     * （Compose 1.8+ 的 `ExitedCompositionCancellationException`），
      * 用 `GlanceSessionError` / `isGlanceSession` 判定即可。
      *
      * 同步路径（分享 / 导出 / BroadcastReceiver）不可能被协程取消，可在块内写

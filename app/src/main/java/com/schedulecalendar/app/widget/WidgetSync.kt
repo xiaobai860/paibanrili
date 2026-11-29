@@ -65,9 +65,9 @@ private val syncMutex = Mutex()
  *
  * [syncMutex] 串行化的是「回源重算」这一层；这里进一步下沉到「Glance 组合」本身，并同时覆盖
  * 系统 onUpdate（新增/开机/尺寸或配置变更触发的重绘）与 APP 内同步两条路径，避免两条路径的组合
- * 相互重叠：上一次组合未结束就被下一次 update 取消时，Glance 会抛
- * "The coroutine scope left the composition"（非致命、被各 provideGlance 的 runCatching 兜住并保留
- * 上次快照，但会刷 error 日志）。
+ * 相互重叠：上一次组合未结束就被下一次 update 取消时，Glance 会抛 CancellationException
+ * （"The coroutine was canceled because it left the composition"，非致命、被各 provideGlance 的
+ * runCatching 兜住并保留上次快照，但会刷 error 日志）。
  *
  * 锁序约定：APP 内路径总是先持 [syncMutex] 再持本锁（顺序固定），系统 onUpdate 路径只持本锁，
  * 因此不会死锁。
