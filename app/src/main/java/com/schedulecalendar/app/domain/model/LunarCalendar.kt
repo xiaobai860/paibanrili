@@ -138,6 +138,29 @@ object LunarCalendar {
         }
     }
 
+    /**
+     * 求「公历 [solarYear] 年内」落在指定农历日期的公历日；推算失败返回 null。
+     *
+     * 与 [lunarToSolar] 的区别：后者是「给定农历年 → 公历日」，可能落到相邻公历年
+     * （春节正月初一常落在 1 月，农历年 = 公历年 - 1）；本方法反之——
+     * 给定**公历年**，求落在这一年的那个农历日期（春节需在农历年 year-1 / year 两个里试）。
+     *
+     * 用途：法定节假日的**代表日**（春节/端午/中秋）由此推算，**任意年份都可用**，
+     * 不需要硬编码未来年份（tyme4j 只提供到 2027 年的公告数据，但农历可无限推算）。
+     */
+    fun lunarDateInSolarYear(solarYear: Int, lunarMonth: Int, lunarDay: Int): SolarDate? {
+        for (ly in (solarYear - 1)..solarYear) {
+            val sd = runCatching { TymeLunarDay.fromYmd(ly, lunarMonth, lunarDay).getSolarDay() }
+                .getOrNull() ?: continue
+            val y = sd.getYear()
+            if (y == solarYear) {
+                val m = sd.getSolarMonth()
+                return SolarDate(y, m.getIndexInYear() + 1, sd.getDay())
+            }
+        }
+        return null
+    }
+
     // ── 黄历宜忌 ──────────────────────────────────────────────────
 
     data class HuangLiInfo(

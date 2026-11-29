@@ -5,6 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.Year
 
 /**
  * 节假日数据不变式守护。
@@ -93,6 +94,28 @@ class HolidayDataInvariantsTest {
         listOf("$beyond-01-01", "$beyond-05-01", "$beyond-10-01").forEach {
             assertFalse(HolidayData.isLegalHoliday(it))
             assertFalse(HolidayData.isMakeupDay(it))
+        }
+    }
+
+    /**
+     * ⑥ **官方未公告的年份，全年不得有任何放假/补班数据**（逐年全年检查，比 ⑤ 更严）。
+     *
+     * 背景：放假与调休安排是**逐年行政决定**，无法推导 ⇒ 本项目**不做未来预估**
+     * （tyme4j 也没有此能力，其公告数据同样止于 2027）。
+     * 一旦有人为了「看起来覆盖得久」而手填未来年份的预估，一旦与官方公告不一致，
+     * **工时归类与薪资会静默算错**（`autoSalaryMode` 直接查这两张表）。
+     * 而超出覆盖范围时调用方退化为「仅按周末判断」——**宁可少识别，也不要算错**。
+     */
+    @Test
+    fun noDataForYearsBeyondOfficialAnnouncement() {
+        for (y in (HolidayData.MAX_COVERED_YEAR + 1)..(HolidayData.MAX_COVERED_YEAR + 5)) {
+            for (dayOfYear in 1..Year.of(y).length()) {
+                val s = d(LocalDate.ofYearDay(y, dayOfYear))
+                assertFalse(
+                    "$s 属于官方尚未公告的 $y 年，不应有放假/补班数据（只保留官方数据，不做预估）",
+                    HolidayData.isLegalHoliday(s) || HolidayData.isMakeupDay(s)
+                )
+            }
         }
     }
 }

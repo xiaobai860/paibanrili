@@ -25,8 +25,8 @@ import java.time.Year
  */
 class HolidayDataTest {
 
-    /** 官方已核验年份（2024–2026 逐条对照国办发明电公告），预估年份不在此列 */
-    private val officiallyVerifiedYears = 2024..2026
+    /** 官方已核验年份（2024–2027 逐条对照国办发明电公告），预估年份不在此列 */
+    private val officiallyVerifiedYears = 2024..2027
 
     private fun dateOf(year: Int, dayOfYear: Int): String {
         val d = LocalDate.ofYearDay(year, dayOfYear)
@@ -136,6 +136,72 @@ class HolidayDataTest {
         assertTrue(HolidayData.isLegalHoliday("2026-10-07"))
         assertTrue(HolidayData.isMakeupDay("2026-09-20"))
         assertTrue(HolidayData.isMakeupDay("2026-10-10"))
+    }
+
+    /**
+     * 回归：2027 年逐条对照《国务院办公厅关于2027年部分节假日安排的通知》（国办发明电〔2026〕10号）
+     *
+     * 2027 年与此前预估的差异较大（元旦 3 天、春节含除夕共 9 天、清明 3 天、中秋仅 1 天，
+     * 补班日也换成 1/31、2/14、5/8、9/26、10/9），故单独逐条钉死。
+     */
+    @Test
+    fun year2027_matchesOfficialNotice() {
+        // 元旦：1/1(周五)~1/3(周日) 放假 3 天；无补班
+        assertTrue(HolidayData.isLegalHoliday("2027-01-01"))
+        assertTrue(HolidayData.isLegalHoliday("2027-01-02"))
+        assertTrue(HolidayData.isLegalHoliday("2027-01-03"))
+        assertFalse("元旦后 1/4 不在假期范围内", HolidayData.isLegalHoliday("2027-01-04"))
+
+        // 春节：2/5(除夕、周五)~2/13(正月初八、周六) 放假调休共 9 天；1/31、2/14(周日) 上班
+        assertTrue("除夕 2/5 属春节假期", HolidayData.isLegalHoliday("2027-02-05"))
+        assertTrue(HolidayData.isLegalHoliday("2027-02-13"))
+        assertFalse("2/14 已不在官方假期范围内", HolidayData.isLegalHoliday("2027-02-14"))
+        assertTrue(HolidayData.isMakeupDay("2027-01-31"))
+        assertTrue(HolidayData.isMakeupDay("2027-02-14"))
+
+        // 清明节：4/3(周六)~4/5(周一) 放假 3 天；无补班
+        assertTrue(HolidayData.isLegalHoliday("2027-04-03"))
+        assertTrue(HolidayData.isLegalHoliday("2027-04-05"))
+        assertFalse("清明无调休补班", HolidayData.isMakeupDay("2027-04-25"))
+
+        // 劳动节：5/1(周六)~5/5(周三) 放假调休 5 天；5/8(周六) 上班
+        assertTrue(HolidayData.isLegalHoliday("2027-05-01"))
+        assertTrue(HolidayData.isLegalHoliday("2027-05-05"))
+        assertTrue(HolidayData.isMakeupDay("2027-05-08"))
+
+        // 端午节：6/9(周三) 放假 1 天
+        assertTrue(HolidayData.isLegalHoliday("2027-06-09"))
+        assertFalse("端午仅 1 天", HolidayData.isLegalHoliday("2027-06-10"))
+
+        // 中秋节：9/15(周三) 放假 1 天（与国庆不连休）
+        assertTrue(HolidayData.isLegalHoliday("2027-09-15"))
+        assertFalse("中秋仅 1 天", HolidayData.isLegalHoliday("2027-09-16"))
+
+        // 国庆节：10/1(周五)~10/7(周四) 放假调休 7 天；9/26(周日)、10/9(周六) 上班
+        assertTrue(HolidayData.isLegalHoliday("2027-10-01"))
+        assertTrue(HolidayData.isLegalHoliday("2027-10-07"))
+        assertTrue(HolidayData.isMakeupDay("2027-09-26"))
+        assertTrue(HolidayData.isMakeupDay("2027-10-09"))
+    }
+
+    /** 回归：2027 年全年补班日应恰为官方公布的 5 天 */
+    @Test
+    fun year2027_makeupDays_areExactlyTheOfficialFive() {
+        val expected = setOf(
+            "2027-01-31", "2027-02-14", "2027-05-08", "2027-09-26", "2027-10-09"
+        )
+        val actual = (1..Year.of(2027).length())
+            .map { dateOf(2027, it) }
+            .filter { HolidayData.isMakeupDay(it) }
+            .toSet()
+        assertEquals("2027 年补班日与官方公告不符", expected, actual)
+    }
+
+    /** 回归：2027 年法定节假日总数应为 29 天（3+9+3+5+1+1+7） */
+    @Test
+    fun year2027_holidayCount_is29() {
+        val count = (1..Year.of(2027).length()).count { HolidayData.isLegalHoliday(dateOf(2027, it)) }
+        assertEquals("2027 年法定节假日天数与官方公告不符", 29, count)
     }
 
     /** 回归：2025 年全年补班日应恰为 5 天（国办发明电〔2024〕7号：元旦/清明/端午均不调休） */
