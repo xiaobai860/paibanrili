@@ -42,7 +42,6 @@ import kotlinx.coroutines.withContext
 import androidx.navigation.NavController
 import com.schedulecalendar.app.ui.navigation.*
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(navController: NavController) {
 

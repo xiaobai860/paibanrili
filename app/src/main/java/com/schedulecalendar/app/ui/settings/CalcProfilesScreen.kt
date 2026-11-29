@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -27,7 +25,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -39,7 +36,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
 import com.schedulecalendar.app.data.prefs.AppPreferences
 import com.schedulecalendar.app.data.repository.CalcProfileRepository
-import com.schedulecalendar.app.data.repository.ShiftBreakRepository
 import com.schedulecalendar.app.domain.model.CalcProfile
 import com.schedulecalendar.app.domain.model.ShiftBreak
 import com.schedulecalendar.app.domain.util.DateFormats
@@ -70,8 +66,7 @@ sealed class CalcProfilesUiEvent {
 @HiltViewModel
 class CalcProfilesViewModel @Inject constructor(
     private val profileRepo: CalcProfileRepository,
-    private val prefs: AppPreferences,
-    private val breakRepo: ShiftBreakRepository
+    private val prefs: AppPreferences
 ) : ViewModel() {
 
     private val _profiles = MutableStateFlow<List<CalcProfile>>(emptyList())
@@ -191,7 +186,6 @@ class CalcProfilesViewModel @Inject constructor(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalcProfilesScreen(
     navController: NavController,
@@ -251,7 +245,7 @@ fun CalcProfilesScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         // 明确告诉用户「现在到底按哪条算」——同日多条时只有最新创建的那条生效
-                        val today = DateFormats.date(java.time.LocalDate.now())
+                        val today = DateFormats.date(LocalDate.now())
                         val current = profiles.firstOrNull { it.effectiveTo == null && it.effectiveFrom <= today }
                         if (current != null) {
                             Text(

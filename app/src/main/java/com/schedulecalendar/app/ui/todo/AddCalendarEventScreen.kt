@@ -27,7 +27,6 @@ import java.util.Calendar
  * 参考 Google Calendar / Apple Calendar 的事件创建界面设计
  * 包含：标题、日期时间、全天事件、重复规则、提醒、颜色、描述、地点、日历账户
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddCalendarEventScreen(
     navController: NavController,

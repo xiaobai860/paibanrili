@@ -229,7 +229,6 @@ private fun RenderDateGrid(
         }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalendarScreen(navController: NavController, vm: CalendarViewModel = hiltViewModel(), onSubModeChange: (Boolean) -> Unit = {}) {
     val state by vm.state.collectAsStateWithLifecycle()

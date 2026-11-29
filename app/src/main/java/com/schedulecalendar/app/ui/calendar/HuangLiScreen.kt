@@ -27,7 +27,6 @@ import com.schedulecalendar.app.ui.navigation.RouteHuangLi
 import com.schedulecalendar.app.ui.theme.Green700
 import java.time.LocalDate
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HuangLiScreen(navController: NavController) {
     val date = remember {

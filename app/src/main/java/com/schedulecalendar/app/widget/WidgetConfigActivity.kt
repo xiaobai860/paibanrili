@@ -95,7 +95,6 @@ class WidgetConfigActivity : ComponentActivity() {
 
 // ── 配置 UI ──────────────────────────────────────────────────────────
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WidgetConfigScreen(
     isScheduleWidget: Boolean,
@@ -229,10 +228,13 @@ private fun WidgetConfigScreen(
                                 brush = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent))
                             )
                         }
+                        // material3 1.5.0：无状态 Slider(value=…) 重载已弃用 → 改用 SliderState 版本。
+                        // SliderState 内部持有精确值（thumb 跟随它），外部 bgTransparency 仍按两位小数
+                        // 写回（供百分比显示、预览色与持久化），两者差异 < 0.01，肉眼无感。
+                        val sliderState = remember { SliderState(value = bgTransparency, trackRange = 0f..1f) }
                         Slider(
-                            value = bgTransparency,
+                            state = sliderState,
                             onValueChange = { bgTransparency = (it * 100).toInt() / 100f },
-                            valueRange = 0f..1f,
                             modifier = Modifier.fillMaxSize(),
                             colors = SliderDefaults.colors(
                                 thumbColor = Color.Gray.copy(alpha = bgTransparency),

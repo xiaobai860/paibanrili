@@ -846,7 +846,6 @@ private fun MergedClockSubRow(
 
 // ── 漏打卡补录弹窗（直接弹出时间选择器） ──────────────────────────
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MissedClockFillDialog(
     date: String,
@@ -1445,7 +1444,13 @@ private fun CalendarEventDetailDialog(
         "${cal.get(java.util.Calendar.YEAR)}年${cal.get(java.util.Calendar.MONTH) + 1}月${cal.get(java.util.Calendar.DAY_OF_MONTH)}日"
     }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // material3 1.5.0：rememberModalBottomSheetState 已弃用 → 改用 rememberBottomSheetState。
+    // 新 API 用 enabledValues 显式声明「启用哪些锚点」取代旧的 skipPartiallyExpanded 布尔：
+    // 这里沿用旧语义（skipPartiallyExpanded = true）→ 只允许 Hidden / Expanded，不提供半展开锚点。
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,

@@ -34,7 +34,6 @@ import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 
 /** 顶部 AppBar with back button */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScheduleTopBar(
     title: String,
@@ -124,7 +123,6 @@ fun stableLabelColors() = OutlinedTextFieldDefaults.colors(
  * @param onRequestDialog 可选回调，提供后点击仅触发此回调；未提供时使用内部对话框
  * @param modifier    外部修饰符
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimePickerField(
     time: String,

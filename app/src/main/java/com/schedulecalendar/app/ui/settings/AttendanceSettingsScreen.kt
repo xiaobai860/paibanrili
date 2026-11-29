@@ -14,7 +14,6 @@ import androidx.navigation.NavController
 import com.schedulecalendar.app.domain.model.AttendConfig
 import com.schedulecalendar.app.ui.component.ScheduleTopBar
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AttendanceSettingsScreen(
     navController: NavController,

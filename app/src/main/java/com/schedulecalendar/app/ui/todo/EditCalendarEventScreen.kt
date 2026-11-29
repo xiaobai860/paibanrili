@@ -20,7 +20,6 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
-import com.schedulecalendar.app.data.calendar.CalendarEventInfo
 import com.schedulecalendar.app.ui.component.ScheduleTopBar
 import java.util.Calendar
 
@@ -29,7 +28,6 @@ import java.util.Calendar
  * 与 AddCalendarEventScreen 布局完全一致，复用共享表单组件
  * 预填充当前日程数据，保存时调用 updateEvent
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditCalendarEventScreen(
     eventId: Long,

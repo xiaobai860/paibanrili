@@ -1,7 +1,6 @@
 // app/src/main/java/com/schedulecalendar/app/ui/detail/DisplaySchemesScreen.kt
 package com.schedulecalendar.app.ui.detail
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -54,7 +53,6 @@ fun DisplaySchemesScreen(navController: NavController, vm: DisplaySchemesViewMod
         val noScheme = userSchemes.find { it.id == NO_SCHEME_ID }
         if (noScheme != null) userSchemes else {
             // 无持久化方案时，默认激活预设方案
-            val shouldActivate = userSchemes.isEmpty()
             listOf(
                 DisplayScheme(
                     id = NO_SCHEME_ID,
@@ -208,14 +206,6 @@ private fun SchemeEditorDialog(scheme: DisplayScheme?, schemes: List<DisplaySche
         )
     }
 
-    // 当前预览配置
-    val previewScheme = remember(name, dataRows) {
-        DisplayScheme(
-            name = name.ifBlank { "方案" },
-            dataRows = dataRows
-        )
-    }
-
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (scheme == null) "新增方案" else "编辑方案") },
@@ -301,7 +291,6 @@ private fun SchemeEditorDialog(scheme: DisplayScheme?, schemes: List<DisplaySche
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DataRowEditor(
     rowIndex: Int,

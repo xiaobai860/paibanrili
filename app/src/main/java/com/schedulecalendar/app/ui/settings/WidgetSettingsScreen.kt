@@ -18,10 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.ViewModel
 import androidx.navigation.NavController
-import com.schedulecalendar.app.data.prefs.AppPreferences
 import com.schedulecalendar.app.ui.component.ScheduleTopBar
 import com.schedulecalendar.app.widget.CalendarGlance3x4Receiver
 import com.schedulecalendar.app.widget.CalendarGlanceReceiver
@@ -30,14 +27,10 @@ import com.schedulecalendar.app.widget.WIDGET_TYPE_CALENDAR
 import com.schedulecalendar.app.widget.WIDGET_TYPE_SCHEDULE
 import com.schedulecalendar.app.widget.WidgetConfigActivity
 import com.schedulecalendar.app.widget.WidgetPinHelper
-import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WidgetSettingsScreen(
-    navController: NavController,
-    vm: WidgetSettingsViewModel = hiltViewModel()
+    navController: NavController
 ) {
     val context = LocalContext.current
 
@@ -228,10 +221,3 @@ private fun WidgetConfigCard(
         }
     }
 }
-
-// ── ViewModel ──────────────────────────────────────────────────────────
-
-@HiltViewModel
-class WidgetSettingsViewModel @Inject constructor(
-    private val prefs: AppPreferences
-) : ViewModel()
