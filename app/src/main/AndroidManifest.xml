@@ -111,7 +111,26 @@
         android:allowBackup="true"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:enableOnBackInvokedCallback="false">
+        android:enableOnBackInvokedCallback="false"
+        android:hasFragileUserData="true">
+        <!--
+          hasFragileUserData（API 29+）：声明「本应用的数据易失」——
+          系统在**卸载时**会弹框询问用户「是否保留应用数据」；用户选择保留后，
+          数据留在盘上，**下次用同一个 APK（同包名 + 同签名）安装时由系统原样交还**。
+
+          【为什么可以这样做】
+          - 本应用的数据**未加密**（无 Keystore / SQLCipher / EncryptedSharedPreferences）
+            ⇒ 保留的数据能被正常读回。若将来引入 Keystore 加密，
+            卸载后密钥即失效 ⇒ 保留的数据将永久无法解密，须重新评估。
+          - release 签名固定 ⇒ 每次发版后装回都能恢复。
+          - minSdk = 34（≥ API 29）⇒ 无需版本限定。
+
+          【已知局限（属平台/ROM 行为，非本应用可控）】
+          - 用户必须在卸载弹框里主动选「保留数据」；
+          - 部分 ROM 的卸载流程会直接清除 /data ⇒ 该声明不保证生效；
+          - 换签名安装则保留的数据无法取回。
+          ⇒ 跨 ROM 最稳的兜底仍是「设置 → 备份」导出到手机存储后重装导入。
+        -->
 
         <activity
             android:name=".MainActivity"
