@@ -11,9 +11,16 @@
 # 守护：ProguardBackupRulesTest 会自动发现载荷类 / JSON 载体类 / Glance 回调类
 #       并断言它们在 keep 名单里。
 # ⚠️ 混淆类问题在 debug 包上**测不出来**（debug 不混淆）→ 验收看 R8 映射表：
-#    app/build/outputs/mapping/release/mapping.txt 里保留类应写作 `X -> X:`（原名 + 尾冒号），
-#    且该类块内**不应出现任何成员行**（成员没被改名就不会进映射表）；
-#    一旦出现 `getShifts() -> b` 这类行，就说明字段名被混淆了（备份 JSON 会失效）。
+#    app/build/outputs/mapping/release/mapping.txt
+#    ① 保留的类写作 `X -> X:`（原名 + 尾冒号）→ 说明类名没被混淆；
+#    ② **成员行允许出现**：成员行记录的是「该成员被内联/合并到哪个方法」这类**优化痕迹**，
+#       **不等于「成员被改名」**。实测 `AppliedStatus` 块里有大量
+#       `1:3:java.lang.String component1():0:0 -> component1` 这类行，成员名仍是原名；
+#       （⚠️ 旧注释写「类块内不应出现任何成员行」是**错的**，会让人误判 keep 没生效）
+#    ③ 真正的判据是**箭头右侧的名字**：
+#         - 右侧与左侧原名一致（`... component1():0:0 -> component1`）= 未被混淆 ✅
+#         - 右侧变成单字母缩写（`getShifts() -> b`）= 字段名被混淆 ❌
+#           → 此时备份 JSON 的键名已变，导出的备份将无法恢复（曾因此事故）。
 #
 # Jetpack Compose 不需要额外规则（AGP 已内置）
 
