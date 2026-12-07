@@ -272,7 +272,7 @@ class WidgetClockInAction : ActionCallback {
         // 仅当目标日为「今天」或「昨天的跨午夜班次」才写入，其它（陈旧数据）走写今天兜底。
         val targetDate = resolveClockTargetDate(data)
         if (targetDate == null) {
-            fallbackClock(context, true)
+            fallbackClockIn(context)
             return
         }
         val isBuiltInShift = data.isBuiltInShift
@@ -342,12 +342,18 @@ class WidgetClockInAction : ActionCallback {
         }
     }
 
-    private suspend fun fallbackClock(context: Context, isClockIn: Boolean) {
+    /**
+     * 兜底打卡（上班）：无 widget 数据时写入**归属日**的上班卡时间。
+     *
+     * ⚠️ 归属日不能一律用 `LocalDate.now()`：跨零点（00:00~05:59）补打**昨天**班次的上班卡时，
+     * 会写进**今天** ⇒ 今天的白班凭空多出一次上班记录，而昨天该有的记录仍是空的
+     * （用户 2026-12-07 现场反馈）。
+     */
+    private suspend fun fallbackClockIn(context: Context) {
         val today = LocalDate.now()
         val now = LocalTime.now()
         val currentTime = "%02d:%02d".format(now.hour, now.minute)
 
-        // 无 widget 数据兜底：写入**归属日**的数据库记录
         runCatching {
             val entryPoint = EntryPointAccessors.fromApplication(
                 context.applicationContext, WidgetClockEntryPoint::class.java
@@ -355,21 +361,15 @@ class WidgetClockInAction : ActionCallback {
             val scheduleRepo = entryPoint.scheduleRepository()
             val targetDate = resolveFallbackTargetDate(scheduleRepo, today, now)
             val record = scheduleRepo.getByDate(targetDate) ?: ScheduleRecord(targetDate)
-            val updated = if (isClockIn) record.copy(actualStartTime = currentTime)
-                else record.copy(actualEndTime = currentTime)
-            scheduleRepo.save(updated)
+            scheduleRepo.save(record.copy(actualStartTime = currentTime))
         }.onFailure { e ->
             // ⚠️ 兜底路径原来完全静默（runCatching 不带 onFailure）→ 打卡丢了现场零日志，
             //    无从排查「点了没反应」。这里补 E 级日志。
             // ⚠️ 取消不是失败：Glance session 被替换导致的取消要原样抛出（否则会吞掉取消语义）。
             if (e is CancellationException) throw e
-            // ⚠️ TAG 必须是 LogTags 里的**纯常量**（不能写条件表达式）→ 分两个分支各写一次
-            if (isClockIn) {
-                AppLog.e(LogTags.WIDGET_CLOCK_IN_ACTION, "clock fallback save failed", e)
-            } else {
-                AppLog.e(LogTags.WIDGET_CLOCK_OUT_ACTION, "clock fallback save failed", e)
-            }
-        }        // 全局变更信号会自动触发同步；Toast 作即时反馈（后台可能被部分 OEM 拦截，以组件重渲染为准）
+            AppLog.e(LogTags.WIDGET_CLOCK_IN_ACTION, "clockIn fallback save failed", e)
+        }
+        // 全局变更信号会自动触发同步；Toast 作即时反馈（后台可能被部分 OEM 拦截，以组件重渲染为准）
         // ⚠️ 必须切主线程：ActionCallback.onAction 由 Glance 后台线程派发，而 Toast 内部的
         // Handler 绑定的是创建它的 Looper → 在无 Looper 的后台线程调用会抛 RuntimeException
         // （同文件 L244/L341 的写法也是先切主线程）。
@@ -399,7 +399,7 @@ class WidgetClockOutAction : ActionCallback {
         // B1：同上班卡——跨午夜夜班写其所属日；仅「今天」或「昨天的跨午夜班次」才写入，其余走写今天兜底。
         val targetDate = resolveClockTargetDate(data)
         if (targetDate == null) {
-            fallbackClock(context, false)
+            fallbackClockOut(context)
             return
         }
         val isBuiltInShift = data.isBuiltInShift
@@ -469,12 +469,18 @@ class WidgetClockOutAction : ActionCallback {
         }
     }
 
-    private suspend fun fallbackClock(context: Context, isClockIn: Boolean) {
+    /**
+     * 兜底打卡（下班）：无 widget 数据时写入**归属日**的下班卡时间。
+     *
+     * ⚠️ 归属日不能一律用 `LocalDate.now()`：跨零点（00:00~05:59）补打**昨天**班次的下班卡时，
+     * 会写进**今天** ⇒ 今天的白班凭空多出一个下班卡，而昨天该有的记录仍是空的
+     * （用户 2026-12-07 现场反馈）。
+     */
+    private suspend fun fallbackClockOut(context: Context) {
         val today = LocalDate.now()
         val now = LocalTime.now()
         val currentTime = "%02d:%02d".format(now.hour, now.minute)
 
-        // 无 widget 数据兜底：写入**归属日**的数据库记录
         runCatching {
             val entryPoint = EntryPointAccessors.fromApplication(
                 context.applicationContext, WidgetClockEntryPoint::class.java
@@ -482,21 +488,15 @@ class WidgetClockOutAction : ActionCallback {
             val scheduleRepo = entryPoint.scheduleRepository()
             val targetDate = resolveFallbackTargetDate(scheduleRepo, today, now)
             val record = scheduleRepo.getByDate(targetDate) ?: ScheduleRecord(targetDate)
-            val updated = if (isClockIn) record.copy(actualStartTime = currentTime)
-                else record.copy(actualEndTime = currentTime)
-            scheduleRepo.save(updated)
+            scheduleRepo.save(record.copy(actualEndTime = currentTime))
         }.onFailure { e ->
             // ⚠️ 兜底路径原来完全静默（runCatching 不带 onFailure）→ 打卡丢了现场零日志，
             //    无从排查「点了没反应」。这里补 E 级日志。
             // ⚠️ 取消不是失败：Glance session 被替换导致的取消要原样抛出（否则会吞掉取消语义）。
             if (e is CancellationException) throw e
-            // ⚠️ TAG 必须是 LogTags 里的**纯常量**（不能写条件表达式）→ 分两个分支各写一次
-            if (isClockIn) {
-                AppLog.e(LogTags.WIDGET_CLOCK_IN_ACTION, "clock fallback save failed", e)
-            } else {
-                AppLog.e(LogTags.WIDGET_CLOCK_OUT_ACTION, "clock fallback save failed", e)
-            }
-        }        // 全局变更信号会自动触发同步；Toast 作即时反馈（后台可能被部分 OEM 拦截，以组件重渲染为准）
+            AppLog.e(LogTags.WIDGET_CLOCK_OUT_ACTION, "clockOut fallback save failed", e)
+        }
+        // 全局变更信号会自动触发同步；Toast 作即时反馈（后台可能被部分 OEM 拦截，以组件重渲染为准）
         // ⚠️ 必须切主线程：ActionCallback.onAction 由 Glance 后台线程派发，而 Toast 内部的
         // Handler 绑定的是创建它的 Looper → 在无 Looper 的后台线程调用会抛 RuntimeException
         // （同文件 L244/L341 的写法也是先切主线程）。
