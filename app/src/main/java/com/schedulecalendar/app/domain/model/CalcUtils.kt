@@ -86,6 +86,17 @@ object CalcUtils {
     fun normRange(s: Int, e: Int): Pair<Int, Int> = Pair(s, if (e < s) e + 1440 else e)
 
     /**
+     * 班次**本身**是否跨午夜（结束时刻早于开始时刻，如 20:30→08:30）；时间非法/缺失返回 false。
+     *
+     * ⚠️ 判「跨午夜」必须看**班次自身的时间段**，不能看「打卡时间是否早于班次结束时间」——
+     * 后者会把纯白班（08:00→17:00）补录的 16:00 误判成跨午夜 ⇒ 下班卡被写到前一天
+     * （2026-12-07 修正 `CalendarViewModel.fillMissedClock`）。
+     */
+    fun isCrossMidnightShift(startTime: String, endTime: String): Boolean =
+        startTime.isNotEmpty() && endTime.isNotEmpty() &&
+            runCatching { timeToMin(endTime) < timeToMin(startTime) }.getOrDefault(false)
+
+    /**
      * 计算时间差（小时，支持跨天）
      * 若任一参数为空则返回 0
      */

@@ -185,29 +185,73 @@ class ScheduleGlanceWidget : GlanceAppWidget() {
 // ── Widget 上班打卡动作 ──────────────────────────────────────────
 
 /**
- * 解析打卡应写入的目标日期（B1：跨午夜夜班打卡归属其所属日，而非今天的新班次）。
+ * 解析打卡应写入的目标日期。
  *
- * 规则：
- * - 空 / 今天 → 写今天（常规）。
- * - 昨天且该班次跨午夜（结束早于开始，如 20:30→08:30）→ 写昨天：跨天班次仍在其打卡区间内，
- *   组件按钮本就代表这个班次，打卡应归属班次开始日，绝不写进「今天的新班次」。
- * - 其它（更早的陈旧数据，或非跨天的昨天班次）→ 返回 null，由调用方走「写今天」兜底，
- *   避免组件跨零点未刷新时把今天的打卡误写到历史记录上。
+ * ## 规则（2026-12-07 修正）
+ * - `clockInDate` 为**今天** → 写今天（常规）。
+ * - `clockInDate` 为**昨天** → 写昨天。
+ *   ⚠️ **旧实现要求「昨天且该班次跨午夜」才写昨天，否则返回 null → 走兜底写今天**，
+ *   于是「D+1 凌晨补打 D 的**白班**下班卡」会写进 **D+1** ⇒ **D+1 的白班凭空多出一个下班卡**，
+ *   而 D 该有的下班卡仍然是空的（用户 2026-12-07 现场反馈）。
+ *   根因是把「**这张卡属于哪一天**」错当成了「**这个班次是否跨午夜**」——
+ *   组件上显示的那张卡，其归属日就是 `data.clockInDate`，与班次是否跨午夜无关。
+ * - **更早的日期（陈旧组件数据）** → 返回 null，由调用方走「写今天」兜底，
+ *   避免把打卡误写进几天前的历史记录。
+ *
+ * 内部开放给守护单测直接校验（纯函数、无副作用）。
  */
-private fun resolveClockTargetDate(data: ClockInWidgetData): String? {
+internal fun resolveClockTargetDate(data: ClockInWidgetData): String? {
     val clockInDate = data.clockInDate
     if (clockInDate.isBlank()) return null
-    val todayStr = DateFormats.date(LocalDate.now())
+    val today = LocalDate.now()
+    val todayStr = DateFormats.date(today)
     if (clockInDate == todayStr) return todayStr
-    val yesterdayStr = DateFormats.date(LocalDate.now().minusDays(1))
-    if (clockInDate == yesterdayStr && isCrossMidnightShift(data.startTime, data.endTime)) return clockInDate
+    val yesterdayStr = DateFormats.date(today.minusDays(1))
+    if (clockInDate == yesterdayStr) return clockInDate
     return null
 }
 
-/** 班次是否跨午夜（结束时刻早于开始时刻）；时间非法/缺失返回 false */
-private fun isCrossMidnightShift(startTime: String, endTime: String): Boolean =
-    startTime.isNotEmpty() && endTime.isNotEmpty() &&
-        runCatching { CalcUtils.timeToMin(endTime) < CalcUtils.timeToMin(startTime) }.getOrDefault(false)
+/**
+ * 兜底打卡的归属日：**凌晨时段且昨天有排班 → 昨天**；否则今天。
+ *
+ * ⚠️ 不能无条件用 `LocalDate.now()`：跨零点（00:00~05:59）补打**昨天**班次的下班卡时，
+ * 会写进**今天** ⇒ 今天的白班凭空多出一个下班卡，而昨天该有的下班卡仍是空的
+ * （用户 2026-12-07 现场反馈）。
+ *
+ * @param scheduleRepo 排班记录仓库（用于查昨天是否有排班）
+ * @param today        今天
+ * @param now          当前时刻（决定是否处于凌晨窗口）
+ */
+internal suspend fun resolveFallbackTargetDate(
+    scheduleRepo: ScheduleRepository,
+    today: LocalDate,
+    now: LocalTime
+): String {
+    val todayStr = DateFormats.date(today)
+    if (!now.isLateNightWindow()) return todayStr
+    val yesterdayStr = DateFormats.date(today.minusDays(1))
+    val yRec = scheduleRepo.getByDate(yesterdayStr)
+    val hasYesterdaySchedule = yRec?.shiftId != null
+    return if (shouldFallbackToYesterday(now, hasYesterdaySchedule)) yesterdayStr else todayStr
+}
+
+/**
+ * 是否应把这次打卡回退到昨天（纯函数，供守护单测）。
+ *
+ * 判定：凌晨窗口（00:00~05:59）**且**昨天确有排班。
+ * 凌晨窗口取 06:00 为界：白班最早一般 06:00 前后开始，此时补打昨天的班次才合理。
+ *
+ * @param now                  当前时刻
+ * @param yesterdayHasSchedule 昨天是否有排班（`ScheduleRecord.shiftId != null`）
+ */
+internal fun shouldFallbackToYesterday(now: LocalTime, yesterdayHasSchedule: Boolean): Boolean =
+    now.hour < FALLBACK_LATE_NIGHT_END_HOUR && yesterdayHasSchedule
+
+/** 凌晨窗口结束小时（不含 ⇒ 06:00 起不再回退到昨天） */
+private const val FALLBACK_LATE_NIGHT_END_HOUR = 6
+
+/** 是否处于凌晨窗口（00:00~05:59） */
+private fun LocalTime.isLateNightWindow(): Boolean = hour < FALLBACK_LATE_NIGHT_END_HOUR
 
 class WidgetClockInAction : ActionCallback {
     override suspend fun onAction(
@@ -285,17 +329,17 @@ class WidgetClockInAction : ActionCallback {
 
     private suspend fun fallbackClock(context: Context, isClockIn: Boolean) {
         val today = LocalDate.now()
-        val todayStr = DateFormats.date(today)
         val now = LocalTime.now()
         val currentTime = "%02d:%02d".format(now.hour, now.minute)
 
-        // 无 widget 数据兜底：直接写入当天数据库记录
+        // 无 widget 数据兜底：写入**归属日**的数据库记录
         runCatching {
             val entryPoint = EntryPointAccessors.fromApplication(
                 context.applicationContext, WidgetClockEntryPoint::class.java
             )
             val scheduleRepo = entryPoint.scheduleRepository()
-            val record = scheduleRepo.getByDate(todayStr) ?: ScheduleRecord(todayStr)
+            val targetDate = resolveFallbackTargetDate(scheduleRepo, today, now)
+            val record = scheduleRepo.getByDate(targetDate) ?: ScheduleRecord(targetDate)
             val updated = if (isClockIn) record.copy(actualStartTime = currentTime)
                 else record.copy(actualEndTime = currentTime)
             scheduleRepo.save(updated)
@@ -387,17 +431,17 @@ class WidgetClockOutAction : ActionCallback {
 
     private suspend fun fallbackClock(context: Context, isClockIn: Boolean) {
         val today = LocalDate.now()
-        val todayStr = DateFormats.date(today)
         val now = LocalTime.now()
         val currentTime = "%02d:%02d".format(now.hour, now.minute)
 
-        // 无 widget 数据兜底：直接写入当天数据库记录
+        // 无 widget 数据兜底：写入**归属日**的数据库记录
         runCatching {
             val entryPoint = EntryPointAccessors.fromApplication(
                 context.applicationContext, WidgetClockEntryPoint::class.java
             )
             val scheduleRepo = entryPoint.scheduleRepository()
-            val record = scheduleRepo.getByDate(todayStr) ?: ScheduleRecord(todayStr)
+            val targetDate = resolveFallbackTargetDate(scheduleRepo, today, now)
+            val record = scheduleRepo.getByDate(targetDate) ?: ScheduleRecord(targetDate)
             val updated = if (isClockIn) record.copy(actualStartTime = currentTime)
                 else record.copy(actualEndTime = currentTime)
             scheduleRepo.save(updated)

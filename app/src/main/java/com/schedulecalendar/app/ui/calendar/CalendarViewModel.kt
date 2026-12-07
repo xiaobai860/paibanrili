@@ -15,8 +15,6 @@ import com.schedulecalendar.app.data.repository.ScheduleRepository
 import com.schedulecalendar.app.data.repository.ShiftRepository
 import com.schedulecalendar.app.data.repository.ShiftStatusRepository
 import com.schedulecalendar.app.domain.model.*
-import com.schedulecalendar.app.widget.applyS4StatusRange
-import com.schedulecalendar.app.widget.isBuiltInStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -496,65 +494,6 @@ class CalendarViewModel @Inject constructor(
         }
     }
 
-    fun clockIn(date: String, time: String) = viewModelScope.launch {
-        var rec = scheduleRepo.getByDate(date) ?: ScheduleRecord(date)
-        val shift = rec.shiftId?.let { id -> shiftRepo.getById(id) }
-        val isRestSwap = shift?.builtIn == true && (shift.builtInType == "rest" || shift.builtInType == "swap")
-        val ap = rec.appliedStatus
-        val isLeaveSwap = ap != null && isBuiltInStatus(ap.statusId)
-        rec = when {
-            // S3：休息/调休 + 附加状态 → 写入附加状态开始时间
-            isRestSwap && ap != null -> rec.copy(appliedStatus = ap.copy(startTime = time))
-            // S4：正常班 + 请假/调休 → 写实际上班时间 + 重算附加状态时间段
-            !isRestSwap && isLeaveSwap && shift != null -> {
-                val grain = prefs.attendConfigFlow.first().overtimeGranMin
-                applyS4StatusRange(rec.copy(actualStartTime = time), shift, grain)
-            }
-            // S2 / S5：写实际上班时间
-            else -> rec.copy(actualStartTime = time)
-        }
-        scheduleRepo.save(rec)
-        _uiEvent.send(CalendarUiEvent.ShowMessage("已记录上班打卡 $time"))
-        // 组件同步由 ScheduleApp 全局变更信号统一驱动（落库后 400ms 自动更新）
-    }
-
-    fun clockOut(date: String, time: String) = viewModelScope.launch {
-        // 跨午夜修正：打卡时间早于班次结束时间，视为前一天班次的下班打卡
-        val rec = scheduleRepo.getByDate(date)
-        val shift = rec?.shiftId?.let { id -> shiftRepo.getById(id) }
-        val actualTargetDate = if (shift != null && shift.endTime.isNotEmpty()) {
-            val timeMin = CalcUtils.timeToMin(time)
-            val endMin = CalcUtils.timeToMin(shift.endTime)
-            if (timeMin < endMin) {
-                // 打卡时间早于班次结束 → 跨午夜，归属前一天
-                val prevDate = try {
-                    LocalDate.parse(date).minusDays(1).toString()
-                } catch (_: Exception) { date }
-                prevDate
-            } else date
-        } else date
-
-        var targetRec = scheduleRepo.getByDate(actualTargetDate) ?: ScheduleRecord(actualTargetDate)
-        val targetShift = targetRec.shiftId?.let { id -> shiftRepo.getById(id) }
-        val isRestSwap = targetShift?.builtIn == true && (targetShift.builtInType == "rest" || targetShift.builtInType == "swap")
-        val ap = targetRec.appliedStatus
-        val isLeaveSwap = ap != null && isBuiltInStatus(ap.statusId)
-        targetRec = when {
-            // S3：休息/调休 + 附加状态 → 写入附加状态结束时间（支持跨天加班）
-            isRestSwap && ap != null -> targetRec.copy(appliedStatus = ap.copy(endTime = time))
-            // S4：正常班 + 请假/调休 → 写实际下班时间 + 重算附加状态时间段
-            !isRestSwap && isLeaveSwap && targetShift != null -> {
-                val grain = prefs.attendConfigFlow.first().overtimeGranMin
-                applyS4StatusRange(targetRec.copy(actualEndTime = time), targetShift, grain)
-            }
-            // S2 / S5：写实际下班时间（允许未打上班卡直接打下班卡）
-            else -> targetRec.copy(actualEndTime = time)
-        }
-        scheduleRepo.save(targetRec)
-        _uiEvent.send(CalendarUiEvent.ShowMessage("已记录下班打卡 $time"))
-        // 组件同步由 ScheduleApp 全局变更信号统一驱动（落库后 400ms 自动更新）
-    }
-
     /** 补填漏打卡时间：内置附加状态写入 appliedStatus（并 clamp 到班次范围），普通写入 actualTime */
     fun fillMissedClock(date: String, startTime: String?, endTime: String?) = viewModelScope.launch {
         val rec = scheduleRepo.getByDate(date) ?: ScheduleRecord(date)
@@ -592,18 +531,17 @@ class CalendarViewModel @Inject constructor(
             var finalEndTime   = endTime?.ifBlank { null } ?: rec.actualEndTime
             var targetDate     = date
 
+            // ⚠️ 判「跨午夜」要看**班次自身是否跨午夜**（结束早于开始，如 20:30→08:30），
+            //    不能看「打卡时间 < 班次结束时间」——后者会把纯白班（08:00→17:00）
+            //    补录的 16:00 误判成跨午夜，把下班卡写到**前一天**（2026-12-07 修正）。
             if (!endTime.isNullOrBlank()) {
-                if (shift != null && shift.endTime.isNotEmpty()) {
-                    val timeMin = CalcUtils.timeToMin(endTime)
-                    val endMin  = CalcUtils.timeToMin(shift.endTime)
-                    if (timeMin < endMin) {
-                        // 打卡时间早于班次结束 → 跨午夜，归属前一天
-                        val prevDate = try {
-                            LocalDate.parse(date).minusDays(1).toString()
-                        } catch (_: Exception) { date }
-                        targetDate = prevDate
-                        finalEndTime = endTime
-                    }
+                if (shift != null && CalcUtils.isCrossMidnightShift(shift.startTime, shift.endTime)) {
+                    // 跨午夜班次 → 下班时间属次日凌晨，归属前一天
+                    val prevDate = try {
+                        LocalDate.parse(date).minusDays(1).toString()
+                    } catch (_: Exception) { date }
+                    targetDate = prevDate
+                    finalEndTime = endTime
                 }
             }
 
