@@ -280,6 +280,12 @@ class WidgetClockInAction : ActionCallback {
         val hasBuiltInStatus = data.appliedStatusId.isNotBlank() && data.isBuiltInStatus
 
         // 持久化到数据库（widget 数据真值统一来自 ScheduleRecord）
+        // ⚠️ 必须区分「取消」与「真失败」：
+        //   · CancellationException（Glance session 被替换 → 落库中途被取消）**不是失败**，
+        //     按项目规范原样抛出（不吞取消）；此时**不能**弹「已打卡」—— 否则打卡根本没落库，
+        //     用户却看到「已打卡成功」，表现为「点了没反应」还被误导。
+        //   · 其它异常 = 真失败 → 记 E 级，且**明确提示失败**（绝不弹假成功）。
+        var saved = false
         try {
             val entryPoint = EntryPointAccessors.fromApplication(
                 context.applicationContext, WidgetClockEntryPoint::class.java
@@ -308,6 +314,11 @@ class WidgetClockInAction : ActionCallback {
             }
 
             scheduleRepo.save(record)
+            saved = true
+        } catch (e: CancellationException) {
+            // Glance session 被替换 → 落库中途被取消：不是失败，原样抛出（不吞取消）
+            AppLog.d(LogTags.WIDGET_CLOCK_IN_ACTION, "clockIn cancelled before saved: ${e.message}")
+            throw e
         } catch (e: Exception) {
             AppLog.e(LogTags.WIDGET_CLOCK_IN_ACTION, "clockIn save failed", e)
         }
@@ -316,7 +327,11 @@ class WidgetClockInAction : ActionCallback {
         // 注：部分 OEM（含 OPPO/ColorOS）会拦截后台 Toast，届时以组件按钮态变化为准）。
         // 刷新小组件：数据落库后由 ScheduleApp 全局变更信号自动触发同步（避免动作内多次 update 被桌面丢弃）
         Handler(Looper.getMainLooper()).postDelayed({
-            Toast.makeText(context, "已打上班卡 $currentTime", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                if (saved) "已打上班卡 $currentTime" else "上班卡未保存成功，请重试",
+                Toast.LENGTH_SHORT
+            ).show()
         }, 500)
         // 兜底：信号同步可能落在桌面「交互窗口期」被丢弃，延迟补一次单路更新
         widgetFallbackScope.launch {
@@ -343,8 +358,18 @@ class WidgetClockInAction : ActionCallback {
             val updated = if (isClockIn) record.copy(actualStartTime = currentTime)
                 else record.copy(actualEndTime = currentTime)
             scheduleRepo.save(updated)
-        }
-        // 全局变更信号会自动触发同步；Toast 作即时反馈（后台可能被部分 OEM 拦截，以组件重渲染为准）
+        }.onFailure { e ->
+            // ⚠️ 兜底路径原来完全静默（runCatching 不带 onFailure）→ 打卡丢了现场零日志，
+            //    无从排查「点了没反应」。这里补 E 级日志。
+            // ⚠️ 取消不是失败：Glance session 被替换导致的取消要原样抛出（否则会吞掉取消语义）。
+            if (e is CancellationException) throw e
+            // ⚠️ TAG 必须是 LogTags 里的**纯常量**（不能写条件表达式）→ 分两个分支各写一次
+            if (isClockIn) {
+                AppLog.e(LogTags.WIDGET_CLOCK_IN_ACTION, "clock fallback save failed", e)
+            } else {
+                AppLog.e(LogTags.WIDGET_CLOCK_OUT_ACTION, "clock fallback save failed", e)
+            }
+        }        // 全局变更信号会自动触发同步；Toast 作即时反馈（后台可能被部分 OEM 拦截，以组件重渲染为准）
         // ⚠️ 必须切主线程：ActionCallback.onAction 由 Glance 后台线程派发，而 Toast 内部的
         // Handler 绑定的是创建它的 Looper → 在无 Looper 的后台线程调用会抛 RuntimeException
         // （同文件 L244/L341 的写法也是先切主线程）。
@@ -382,6 +407,12 @@ class WidgetClockOutAction : ActionCallback {
         val hasBuiltInStatus = data.appliedStatusId.isNotBlank() && data.isBuiltInStatus
 
         // 持久化到数据库（widget 数据真值统一来自 ScheduleRecord）
+        // ⚠️ 必须区分「取消」与「真失败」：
+        //   · CancellationException（Glance session 被替换 → 落库中途被取消）**不是失败**，
+        //     按项目规范原样抛出（不吞取消）；此时**不能**弹「已打卡」—— 否则打卡根本没落库，
+        //     用户却看到「已打卡成功」，表现为「点了没反应」还被误导。
+        //   · 其它异常 = 真失败 → 记 E 级，且**明确提示失败**（绝不弹假成功）。
+        var saved = false
         try {
             val entryPoint = EntryPointAccessors.fromApplication(
                 context.applicationContext, WidgetClockEntryPoint::class.java
@@ -410,6 +441,11 @@ class WidgetClockOutAction : ActionCallback {
             }
 
             scheduleRepo.save(record)
+            saved = true
+        } catch (e: CancellationException) {
+            // Glance session 被替换 → 落库中途被取消：不是失败，原样抛出（不吞取消）
+            AppLog.d(LogTags.WIDGET_CLOCK_OUT_ACTION, "clockOut cancelled before saved: ${e.message}")
+            throw e
         } catch (e: Exception) {
             AppLog.e(LogTags.WIDGET_CLOCK_OUT_ACTION, "clockOut save failed", e)
         }
@@ -418,7 +454,11 @@ class WidgetClockOutAction : ActionCallback {
         // 注：部分 OEM（含 OPPO/ColorOS）会拦截后台 Toast，届时以组件按钮态变化为准）。
         // 刷新小组件：数据落库后由 ScheduleApp 全局变更信号自动触发同步
         Handler(Looper.getMainLooper()).postDelayed({
-            Toast.makeText(context, "已打下班卡 $currentTime", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                if (saved) "已打下班卡 $currentTime" else "下班卡未保存成功，请重试",
+                Toast.LENGTH_SHORT
+            ).show()
         }, 500)
         // 兜底：信号同步可能落在桌面「交互窗口期」被丢弃，延迟补一次单路更新
         widgetFallbackScope.launch {
@@ -445,8 +485,18 @@ class WidgetClockOutAction : ActionCallback {
             val updated = if (isClockIn) record.copy(actualStartTime = currentTime)
                 else record.copy(actualEndTime = currentTime)
             scheduleRepo.save(updated)
-        }
-        // 全局变更信号会自动触发同步；Toast 作即时反馈（后台可能被部分 OEM 拦截，以组件重渲染为准）
+        }.onFailure { e ->
+            // ⚠️ 兜底路径原来完全静默（runCatching 不带 onFailure）→ 打卡丢了现场零日志，
+            //    无从排查「点了没反应」。这里补 E 级日志。
+            // ⚠️ 取消不是失败：Glance session 被替换导致的取消要原样抛出（否则会吞掉取消语义）。
+            if (e is CancellationException) throw e
+            // ⚠️ TAG 必须是 LogTags 里的**纯常量**（不能写条件表达式）→ 分两个分支各写一次
+            if (isClockIn) {
+                AppLog.e(LogTags.WIDGET_CLOCK_IN_ACTION, "clock fallback save failed", e)
+            } else {
+                AppLog.e(LogTags.WIDGET_CLOCK_OUT_ACTION, "clock fallback save failed", e)
+            }
+        }        // 全局变更信号会自动触发同步；Toast 作即时反馈（后台可能被部分 OEM 拦截，以组件重渲染为准）
         // ⚠️ 必须切主线程：ActionCallback.onAction 由 Glance 后台线程派发，而 Toast 内部的
         // Handler 绑定的是创建它的 Looper → 在无 Looper 的后台线程调用会抛 RuntimeException
         // （同文件 L244/L341 的写法也是先切主线程）。
