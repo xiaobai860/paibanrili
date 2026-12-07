@@ -9,7 +9,6 @@ import com.schedulecalendar.app.domain.model.ShiftStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,8 +22,14 @@ class ShiftStatusRepository @Inject constructor(
     val changeSignal: Flow<Unit> = _changeSignal.asSharedFlow()
 
     private fun notifyChanged() {
-        if (!_changeSignal.tryNotifyChanged()) {
-            AppLog.w(LogTags.SHIFT_STATUS_REPOSITORY, "changeSignal emit dropped")
+        if (_changeSignal.tryNotifyChanged()) return
+        // 缓冲满（replay 1 + extra 1 ⇒ 连续第 3 次发射失败）分两种性质：
+        // ① 无订阅者（冷启动时还没人订阅）→ 正常，值留在 replay 缓存，后来的订阅者必得最新 → D 级；
+        // ② 有订阅者却没消费 → 订阅方可能真漏了一次刷新（界面不更新）→ 保留 W 级线索。
+        if (_changeSignal.hasActiveCollector()) {
+            AppLog.w(LogTags.SHIFT_STATUS_REPOSITORY, "changeSignal emit dropped: buffer full, collector exists")
+        } else {
+            AppLog.d(LogTags.SHIFT_STATUS_REPOSITORY, "changeSignal emit dropped: buffer full, no collector (expected)")
         }
     }
 
@@ -43,18 +48,6 @@ class ShiftStatusRepository @Inject constructor(
     suspend fun getAll(): List<ShiftStatus> = dao.getAll().map { it.toDomain() }
     /** 状态总数（轻量指纹查询） */
     suspend fun countAll(): Int = dao.countAll()
-
-    /**
-     * 获取**有效（未归档）**状态 + 内置状态，用于排班选择、小组件数据匹配等场景。
-     * ⚠️ 历史命名坑：旧实现返回含已归档状态，与 [observeAllWithBuiltin]（仅有效）语义不一致，
-     * 已统一为「仅有效状态」；如需含归档请用 [getAllIncludingArchivedWithBuiltin]。
-     */
-    suspend fun getAllWithBuiltin(): List<ShiftStatus> {
-        val builtinIds = BUILTIN_STATUSES.map { it.id }.toSet()
-        return BUILTIN_STATUSES + dao.observeActive().first()
-            .map { it.toDomain() }
-            .filter { it.id !in builtinIds }
-    }
 
     /** 获取所有状态（**含已归档**）+ 内置状态，仅用于历史数据查找 */
     suspend fun getAllIncludingArchivedWithBuiltin(): List<ShiftStatus> {

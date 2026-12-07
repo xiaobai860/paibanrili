@@ -25,8 +25,14 @@ class ExtraItemRepository @Inject constructor(
     val changeSignal: Flow<Unit> = _changeSignal.asSharedFlow()
 
     private fun notifyChanged() {
-        if (!_changeSignal.tryNotifyChanged()) {
-            AppLog.w(LogTags.EXTRA_ITEM_REPOSITORY, "changeSignal emit dropped")
+        if (_changeSignal.tryNotifyChanged()) return
+        // 缓冲满（replay 1 + extra 1 ⇒ 连续第 3 次发射失败）分两种性质：
+        // ① 无订阅者（冷启动时还没人订阅）→ 正常，值留在 replay 缓存，后来的订阅者必得最新 → D 级；
+        // ② 有订阅者却没消费 → 订阅方可能真漏了一次刷新（界面不更新）→ 保留 W 级线索。
+        if (_changeSignal.hasActiveCollector()) {
+            AppLog.w(LogTags.EXTRA_ITEM_REPOSITORY, "changeSignal emit dropped: buffer full, collector exists")
+        } else {
+            AppLog.d(LogTags.EXTRA_ITEM_REPOSITORY, "changeSignal emit dropped: buffer full, no collector (expected)")
         }
     }
 
