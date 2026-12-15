@@ -526,38 +526,23 @@ class CalendarViewModel @Inject constructor(
             )
             rec.copy(appliedStatus = newStatus)
         } else {
-            // 跨午夜修正：下班打卡时间早于班次结束时间，视为前一天班次
+            // ⚠️ **归属日 = 传入的 date（= 班次「开始日」D），不因班次跨午夜而挪到前一天。**
+            //
+            // 夜班（20:30→08:30）的下班时间虽落在次日凌晨，但它**属于 D 这一次班次**：
+            //   · 待办列表（buildTodos）按 **D 日那条记录**的 actualEndTime 判定是否待补录；
+            //   · 工时/迟到早退（CalcUtils.computeEffectiveRange）也以 **D 日那条记录**为基准，
+            //     再用 normRange /「凌晨窗口 +1440」把打卡时间归一到班次开始日的坐标系。
+            // ⇒ 写入必须落 D。写到 D-1 会导致「提示补录成功、列表仍显示待补录」，
+            //   而且下班卡会污染到前一天（用户 2026-12-15 现场反馈：13 号补不上、
+            //   补 14 号却把 13 号填掉、14 号永远补不上）。
             val finalStartTime = startTime?.ifBlank { null } ?: rec.actualStartTime
-            var finalEndTime   = endTime?.ifBlank { null } ?: rec.actualEndTime
-            var targetDate     = date
-
-            // ⚠️ 判「跨午夜」要看**班次自身是否跨午夜**（结束早于开始，如 20:30→08:30），
-            //    不能看「打卡时间 < 班次结束时间」——后者会把纯白班（08:00→17:00）
-            //    补录的 16:00 误判成跨午夜，把下班卡写到**前一天**（2026-12-07 修正）。
-            if (!endTime.isNullOrBlank()) {
-                if (shift != null && CalcUtils.isCrossMidnightShift(shift.startTime, shift.endTime)) {
-                    // 跨午夜班次 → 下班时间属次日凌晨，归属前一天
-                    val prevDate = try {
-                        LocalDate.parse(date).minusDays(1).toString()
-                    } catch (_: Exception) { date }
-                    targetDate = prevDate
-                    finalEndTime = endTime
-                }
-            }
-
-            if (targetDate != date && !startTime.isNullOrBlank()) {
-                // 跨午夜：上班时间属当天、下班时间属前一天，必须分别落到两条记录。
-                // 原实现只把下班时间写到前一天，上班时间被静默丢弃
-                scheduleRepo.save(rec.copy(actualStartTime = startTime))
-                val prevRec = scheduleRepo.getByDate(targetDate) ?: ScheduleRecord(targetDate)
-                prevRec.copy(actualEndTime = endTime ?: prevRec.actualEndTime)
-            } else {
-                val targetRec = scheduleRepo.getByDate(targetDate) ?: ScheduleRecord(targetDate)
-                targetRec.copy(
-                    actualStartTime = if (targetDate == date) finalStartTime else targetRec.actualStartTime,
-                    actualEndTime   = finalEndTime
-                )
-            }
+            val finalEndTime   = endTime?.ifBlank { null } ?: rec.actualEndTime
+            val targetDate     = CalcUtils.resolveFillTargetDate(date)
+            val targetRec = scheduleRepo.getByDate(targetDate) ?: ScheduleRecord(targetDate)
+            targetRec.copy(
+                actualStartTime = finalStartTime,
+                actualEndTime   = finalEndTime
+            )
         }
         scheduleRepo.save(updated)
         _uiEvent.send(CalendarUiEvent.ShowMessage("已补填 $date 打卡记录"))
